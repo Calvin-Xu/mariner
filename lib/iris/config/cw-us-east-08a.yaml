@@ -1,0 +1,234 @@
+# CoreWeave US-EAST-08A cluster (cluster name: cw-us-east-08a) — GB200 delivery.
+#
+# GB200 NVL72 fleet target: 13 racks (234x gb200-4x nodes, 4 GB200 GPUs each =
+# 936 Blackwell GPUs) plus 4x cd-gp-i64-erapids CPU nodes for CPU tasks.
+# The reservation covers 12 racks and CoreWeave quota allows one more as buffer.
+# Same KubernetesProvider model as cw-us-east-02a: task Pods dispatch directly to
+# the k8s API (Pod-per-task), Kueue gang-admits coscheduled groups, and CoreWeave's
+# cluster autoscaler provisions nodes. See lib/iris/docs/coreweave.md.
+#
+# Both pools stay warm at their configured size (buffer_slices == max_slices).
+# GB200 NVL72 instances deploy in whole racks of 18 nodes.
+#
+# One CKS cluster / one Iris cluster / one Pulumi stack holds the full delivery
+# (confirmed one cluster), mirroring how cw-us-east-02a and cw-rno2a each hold a whole
+# region's reserved fleet. The CKS cluster name, kube_context, and kubeconfig_path below
+# are confirmed against the live cluster (2026-07-21) — kubectl connects and both
+# NodePools (cpu-erapids, gb200) match this file's scale_groups exactly.
+#
+# Workflow:
+#   1. Install the kubeconfig (Console -> Tokens) at ~/.kube/coreweave-iris.
+#      Operations are bound to kube_context below, so no KUBECONFIG export and no
+#      current-context switching is needed.
+#   2. Start / inspect the cluster:
+#        uv run iris --cluster=cw-us-east-08a cluster start
+#        uv run iris --cluster=cw-us-east-08a cluster status
+
+# This cluster's identity. Used for token minting and for authenticating to peers.
+name: cw-us-east-08a
+
+# finelog log forwarding: this cluster's server (lib/finelog/config/cw-us-east-08a.yaml)
+# relays its rows to the marin hub, signed by finelog-cw-us-east-08a-signing-key whose public
+# half is registered in the hub's jwt layer (lib/finelog/config/marin.yaml). Deploy it with
+# the `infra/finelog` Pulumi stack; see `infra/finelog/README.md`.
+finelog:
+  config: cw-us-east-08a
+
+# Public host of this controller. The whole surface is IP-locked to the marin
+# egress (scripts/install_cw_network.py); there is no off-cluster user surface.
+dashboard_url: https://iris-cw-us-east-08a.oa.dev
+federation_public_parent: https://iris.oa.dev
+budget_parent: marin
+endpoints:
+  /system/zephyr-history:
+    uri: https://marina.oa.dev/zephyr/
+
+# Infrastructure-as-code provisioning (see infra/pulumi). Opaque to Iris.
+provisioning:
+  provider: coreweave
+  coreweave:
+    cluster: { name: marin-us-east-08a, zone: US-EAST-08A }
+    node_configuration_update_strategies:
+      gb200: Manual  # Keep the active NCore and driver profile when resizing.
+    kueue:
+      cpu_scale_group: cpu-erapids
+      flavor_topology: multinode-nvlink-ib  # GB200 NVL72: bind the flavor to the nvlink.domain topology
+    ingress:
+      ingress_class: traefik
+      acme_email: ops@oa.dev
+      cluster_issuers: [letsencrypt-http01-staging, letsencrypt-http01-prod]
+      active_cluster_issuer: letsencrypt-http01-prod
+    federation_dns:
+      hostname: iris-cw-us-east-08a.oa.dev
+      target: iris-cw-us-east-08a.208261-marin-us-east-08a.coreweave.app
+    rbac: { service_account: iris-controller }
+    grafana_observer_rbac:
+      usernames: [cwtoken-uhBSRqWXRtyV7WWciRtYr-readonly-ops-token]
+    loom_session_rbac:
+      usernames:
+        - cwtoken-uhBSRqWXRtyV7WWciRtYr-loom-token
+        - cwtoken-umHabiNiEWJbDFZqyTwbP-ops-loom-token
+
+platform:
+  label_prefix: cw-use08a
+  coreweave:
+    region: US-EAST-08A
+    namespace: iris
+    kubeconfig_path: ~/.kube/coreweave-iris
+    kube_context: marin-us-east-08a_US-EAST-08A
+    # CoreWeave AI Object Storage: LOTA is the in-cluster cache, cwobject.com the
+    # endpoint an operator's own machine reaches. Bare endpoints only; buckets use
+    # virtual-hosted addressing (http://<bucket>.cwlota.com), detected from these domains.
+    object_storage_endpoint: http://cwlota.com
+    external_object_storage_endpoint: https://cwobject.com
+
+storage:
+  remote_state_dir: s3://marin-us-east-02a/iris/cw-us-east-08a/state
+  # Node-local NVMe for the controller's SQLite state, not the default
+  # network-attached PVC.
+  local_state_dir: /mnt/local/iris-controller-state
+
+# Request auth. trusted_cidrs is restricted to loopback (kubectl port-forward);
+# in-cluster task pods never gain implicit admin access and must present a bearer.
+# Off-cluster requests arrive through Traefik with X-Forwarded-For, never match a
+# CIDR, and must present a federation bearer behind the IP-restricted ingress
+# (scripts/install_cw_network.py).
+auth:
+  trusted_cidrs: [127.0.0.1/32, "::1/128"]
+  federation_peers:
+    marin: |
+      -----BEGIN PUBLIC KEY-----
+      MCowBQYDK2VwAyEAtxK2VafNsjpvY76peE9VQa5Wfg3IzmtJrsq0EMzKHUc=
+      -----END PUBLIC KEY-----
+  # GitHub GPU workflows submit through the marin hub as github-iris; the
+  # remaining non-openathena identities are interactive principals.
+  allowed_submitters:
+    - "*@openathena.ai"
+    - wg0420@princeton.edu
+    - percyliang@gmail.com
+    - michaeljryan@stanford.edu
+
+kubernetes_provider:
+  namespace: iris
+  node_health:
+    storage:
+      scratch: s3://marin-us-east-08a/tmp/ttl=1d/iris-node-health/cw-us-east-08a
+      minimum_healthy_nodes: 2
+    max_cordoned_nodes: 1
+  host_network: true                # Required for NCCL/IB multi-host traffic
+  cache_dir: /mnt/local/iris-cache  # NVMe; default /cache hits the 15GB ramdisk on bare-metal nodes
+  cache_max_age:
+    seconds: 604800
+  controller_address: http://iris-controller-svc.iris.svc.cluster.local:10000
+  cilium:
+    egress_endpoints:
+      # LOTA resolves to an in-cluster endpoint that FQDN rules do not cover.
+      - namespace: cw-object-storage
+        labels: {app.kubernetes.io/name: lota}
+  kueue:
+    # Pulumi owns the cluster-scoped ClusterQueue and cw-tas ResourceFlavor;
+    # Iris reconciles the namespaced LocalQueue bound to it at controller start.
+    cluster_queue: iris-cq
+controller:
+  image: ghcr.io/marin-community/iris-controller:latest
+  checkpoint_interval_seconds: 600
+  coreweave:
+    # OpenBao syncs these Secrets into the namespace through VSO; the deploy only
+    # mounts them. They hold the signing key, principal directory, and S3 key pair.
+    synced_secrets:
+      signing_key: iris-cw-us-east-08a-signing-key
+      principal_directory: iris-cw-us-east-08a-principal-directory
+      storage_credentials: iris-cw-us-east-08a-storage-credentials
+    port: 10000
+    service_name: iris-controller-svc
+    # Runs on the spoke's tainted control-plane NodePool, away from task capacity.
+    node_selector:
+      marin.oa.dev/control-plane: "true"
+    tolerations:
+      - key: marin.oa.dev/control-plane
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+    # Off-cluster reach is the operator-managed, IP-locked federation ingress
+    # (docs/coreweave.md, scripts/install_cw_network.py).
+
+defaults:
+  autoscaler:
+    evaluation_interval:
+      milliseconds: 10000
+    scale_up_delay:
+      milliseconds: 60000
+    scale_down_delay:
+      milliseconds: 300000
+  task_env:
+    # Durable outputs remain in 02A; shared scratch uses the separate 08A bucket.
+    MARIN_PREFIX: s3://marin-us-east-02a/marin
+    # Task pods carry one CoreWeave endpoint/credential set valid for both buckets.
+    # GB200 hostNetwork pods also see IB and SR-IOV link-local interfaces. Exclude
+    # IB/IPoIB (ibs*, ibp*) and virtual interfaces so NCCL's bootstrap socket falls
+    # back to the host ethernet PF that carries the node IP. The exact PF name
+    # differs per node/region, so an exact-match pin (=enpXsYnpZ) is fragile and was
+    # silently unmatched by the current task image's NCCL build, breaking bootstrap.
+    NCCL_SOCKET_IFNAME: "^ibs,ibp,lo,docker,veth,cilium,lxc"
+    # A privileged task pod also sees the front-end Ethernet NIC's RoCE functions
+    # (mlx5_*, 100G) beside the four InfiniBand rails (ibp0..ibp3). NCCL merges
+    # them into virtual NICs and routes channels over them; they do not reach the
+    # peer's rails, so transfers fail with IBV_WC_RETRY_EXC_ERR(12). Restrict NCCL
+    # to the rails, as CoreWeave documents.
+    NCCL_IB_HCA: "ibp"
+  egress_allowlist:
+    default: true
+    allow:
+      - cwlota.com
+      - "*.cwlota.com"
+      - cwobject.com
+      - "*.cwobject.com"
+  worker:
+    docker_image: ghcr.io/marin-community/iris-worker:latest
+    port: 10001
+    cache_dir: /mnt/local/iris-cache
+    runtime: kubernetes
+    default_task_image: ghcr.io/marin-community/iris-task:latest
+
+scale_groups:
+  cpu-erapids:
+    num_vms: 1
+    resources:
+      cpu: 64        # cd-gp-i64-erapids: 64 vCPUs (32 physical Emerald Rapids 8562Y+ cores)
+      ram: 512GB     # 512 GB on-node RAM (8 GB per vCPU)
+      disk: 6.98TiB   # 7.68 TB local NVMe (2x 3.84 TB)
+      device_type: cpu
+      capacity_type: on-demand
+    worker:
+      attributes:
+        pool: cpu-erapids
+    buffer_slices: 1     # pinned: remaining reserved Emerald Rapids capacity (1 control-plane + 1 worker)
+    max_slices: 1
+    priority: 50
+    slice_template:
+      num_vms: 1
+      coreweave:
+        region: US-EAST-08A
+        instance_type: cd-gp-i64-erapids
+
+  gb200:
+    num_vms: 1
+    resources:
+      cpu: 144       # gb200-4x: 144 vCPUs (2x NVIDIA Grace Arm v9)
+      ram: 960GB     # 960 GB system (LPDDR5X) RAM
+      disk: 13.97TiB  # 15.36 TB local NVMe (4x 3.84 TB)
+      device_type: gpu
+      device_variant: GB200
+      device_count: 4        # 4 Blackwell GPUs per gb200-4x node
+      capacity_type: on-demand
+    worker:
+      attributes:
+        pool: gb200
+    buffer_slices: 234
+    max_slices: 234
+    priority: 100
+    slice_template:
+      num_vms: 1
+      coreweave:
+        region: US-EAST-08A
+        instance_type: gb200-4x

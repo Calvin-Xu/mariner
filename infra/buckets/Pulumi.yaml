@@ -1,0 +1,9 @@
+name: marin-buckets
+backend:
+  url: s3://marin-iac-state?endpoint=https://cwobject.com&region=us-east-02a&awssdk=v2
+runtime:
+  name: python
+  options:
+    toolchain: uv
+    virtualenv: ../../.venv
+description: Shared Marin data buckets and lifecycle policies.

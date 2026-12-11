@@ -1,0 +1,99 @@
+name: loom
+
+x-session-home-volume: &session-home-volume loom_loom_home
+x-session-home-path: &session-home-path /home/app
+x-session-uv-volume: &session-uv-volume loom_uv
+x-session-network: &session-network loom_default
+
+services:
+  loom-init:
+    image: ${LOOM_IMAGE:?LOOM_IMAGE is required}
+    env_file: .env
+    restart: "no"
+    volumes:
+      - type: volume
+        source: loom_home
+        target: *session-home-path
+    command:
+      - sh
+      - -ceu
+      - |
+        loom config set auth.trust_loopback false
+        loom config set auth.cookie_secure true
+        loom config set auth.base_url "https://$$LOOM_DOMAIN"
+
+  loom:
+    image: ${LOOM_IMAGE:?LOOM_IMAGE is required}
+    restart: unless-stopped
+    working_dir: *session-home-path
+    env_file: .env
+    environment:
+      RUST_BACKTRACE: "1"
+      LOOM_RUNNER: docker
+      LOOM_SESSION_IMAGE: ${LOOM_IMAGE:?LOOM_IMAGE is required}
+      LOOM_SESSION_HOME_VOLUME: *session-home-volume
+      LOOM_SESSION_UV_VOLUME: *session-uv-volume
+      LOOM_SESSION_DOCKER_GID: ${DOCKER_GID:?DOCKER_GID is required}
+      LOOM_SESSION_NETWORK: *session-network
+      LOOM_SESSION_API_URL: http://loom:${LOOM_PORT:?LOOM_PORT is required}
+      LOOM_SESSION_CGROUP_PARENT: ${LOOM_SESSION_SLICE}
+      LOOM_SESSION_CPU_MILLICORES: "1500"
+      LOOM_SESSION_READ_IOPS: ${LOOM_BOOT_DISK_DEVICE}:800
+      LOOM_SESSION_WRITE_IOPS: ${LOOM_BOOT_DISK_DEVICE}:1000
+    command:
+      - loom
+      - server
+      - run
+      - --addr
+      - 0.0.0.0:${LOOM_PORT:?LOOM_PORT is required}
+    depends_on:
+      loom-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${LOOM_PORT:?LOOM_PORT is required}:${LOOM_PORT:?LOOM_PORT is required}"
+    group_add:
+      - ${DOCKER_GID:?DOCKER_GID is required}
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - apparmor=unconfined
+      - seccomp=unconfined
+    cgroup: private
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - type: volume
+        source: loom_home
+        target: *session-home-path
+      - uv:/opt/uv
+
+  caddy:
+    image: caddy:2.11.7@sha256:504a44d7d74bd2bc28a66afc4774912fc21223ca8a67734af1c54ab2f999b489
+    restart: unless-stopped
+    sysctls:
+      net.mptcp.enabled: "0"
+    environment:
+      GODEBUG: multipathtcp=0
+      LOOM_DOMAIN: ${LOOM_DOMAIN:?LOOM_DOMAIN is required}
+      LOOM_PORT: ${LOOM_PORT:?LOOM_PORT is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - loom
+
+volumes:
+  loom_home:
+    name: *session-home-volume
+  uv:
+    name: *session-uv-volume
+  caddy_data:
+  caddy_config:
+
+networks:
+  default:
+    name: *session-network

@@ -1,0 +1,40 @@
+# External runtime dependencies
+
+This directory records promoted vLLM GPU releases and paired vLLM/TPU source
+revisions. Runtime code reads the generated
+`lib/marin/src/marin/external_dependencies.py` module.
+
+Harbor lives in `vendor/harbor` with its own lock and local FineStore and Rigging
+sources. It is excluded from workspace membership and default installs. Standard
+evaluations use curated TaskSpec corpora and the Marin driver. Historical Evalchemy
+commit metadata validates saved cohort records; reproducing those runs requires
+their recorded Marin checkout.
+
+`vllm/gpu.toml` records the published CUDA release, Torch backend, wheel URLs and
+SHA-256 for each architecture. The
+[GPU guide](https://github.com/marin-community/marin/blob/main/.agents/skills/refresh-fork/docs/vllm.md#triggers-and-tests)
+defines release and adoption gates. Adopt a promoted manifest with:
+
+```sh
+uv run config/update-external.py --promote-gpu-release marin-vllm-gpu-manifest.json
+```
+
+The command validates and renders the descriptor and generated pins before
+replacing them. `vllm/tpu.toml` selects the paired TPU source revisions, which
+run in an isolated environment. After editing that descriptor, regenerate pins
+with `uv run config/update-external.py vllm`. Check generated state without
+network access with `uv run config/update-external.py --check`.
+
+No Git-pinned runtime projects remain under `config/external`. The external
+update workflow is manual; vendored source updates land directly in Marin.
+`migration.toml` describes the remaining fork refreshes and their required e2e
+runs. The [refresh-fork skill](../../.agents/skills/refresh-fork/SKILL.md) reads
+these descriptors for the weekly fork ferry.
+
+SkyRL lives in `vendor/skyrl` with its own `pyproject.toml` and `uv.lock`.
+Marin invokes its `marinskyrl` executable in an isolated child environment.
+GPU workers receive the Marin repository through Iris's workspace bundle.
+SkyRL source updates land directly in Marin; see the
+[SkyRL runtime guide](../../docs/dev-guide/skyrl.md).
+SkyRL installs Marin libraries and Harbor from editable paths in the checkout.
+After dependency changes, refresh its lock with `uv lock --project vendor/skyrl`.

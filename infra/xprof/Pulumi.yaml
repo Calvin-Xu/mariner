@@ -1,0 +1,10 @@
+name: xprof
+backend:
+  # Disabled: legacy gs://marin-iac-state is frozen. Every pulumi command fails here until
+  # this project moves to the CoreWeave S3 backend (see infra/pulumi.md).
+  url: file:///dev/null/marin-iac-disabled
+runtime:
+  name: python
+  options:
+    virtualenv: ../../.venv
+description: XProf as an always-on Iris service for Marin profiling artifacts.

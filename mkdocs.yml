@@ -1,0 +1,211 @@
+site_name: Marin Documentation
+site_description: Documentation for the Marin project
+site_url: https://marin.community
+
+theme:
+  name: material
+  custom_dir: docs/overrides
+  features:
+    - search.highlight
+    - search.share
+    - search.suggest
+    - content.code.annotation
+    - content.code.copy
+    - navigation.footer
+  language: en
+  palette:
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+      primary: black
+      accent: white
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+      primary: black
+      accent: white
+  icon:
+    repo: fontawesome/brands/git-alt
+    edit: material/pencil
+    view: material/eye
+  logo: static/logo.png
+  favicon: static/favicon.ico
+
+repo_url: https://github.com/marin-community/marin
+repo_name: marin-community/marin
+edit_uri: edit/main/docs/
+
+# Include extra JS to setup Read the Docs addons integrations
+extra_javascript:
+  - javascript/readthedocs.js
+
+extra_css:
+  - css/mkdocstrings.css
+  - css/custom.css
+  - css/friendly.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/marin-community/marin
+    - icon: fontawesome/brands/discord
+      link: https://discord.gg/DhbGDq3jv4
+
+watch:
+  - docs/
+  - lib/marin/src/
+
+hooks:
+  - infra/mkdocs_hooks.py
+
+nav:
+  - Home: index.md
+  - Tutorials:
+      - Installation: tutorials/installation.md
+      - First Experiment: tutorials/first-experiment.md
+      - Add a Chat Dataset: tutorials/add-chat-dataset.md
+      - Setting up a Local GPU Environment: tutorials/local-gpu.md
+      - Training on Cloud GPUs: tutorials/cloud-gpu.md
+      - Fine-tune Snowball on Your H100 Cluster: tutorials/run-snowball-sft-on-h100.md
+      - RL experiments: recipes/rl-experiments.md
+      - Offline DSpark training: recipes/offline-dspark.md
+      - Prepare a Storage Bucket: tutorials/storage-bucket.md
+      - Publishing an Analysis Site: tutorials/publish-analysis-site.md
+      - Training an LM: tutorials/train-an-lm.md
+      - Run Evaluations: tutorials/run-lm-evals.md
+      - Add an Evaluation Benchmark: tutorials/add-evaluation.md
+  - Explanations:
+      - The Language Modeling Pipeline: explanations/lm-pipeline.md
+      - Evaluation: explanations/evaluation.md
+      - Eval Policy: explanations/eval-policy.md
+      - Experiments: explanations/experiments.md
+      - Lazy artifacts: explanations/lazy-artifacts.md
+      - Guidelines: explanations/guidelines.md
+  - Experiments:
+      - Report Index: reports/index.md
+      - Agent MoE Experiment Digest: reports/agent-moe-experiments.md
+      - Marin 8B Retro: reports/marin-8b-retro.md
+      - Marin 32B Retro: reports/marin-32b-retro.md
+      - Markdownified Datasets: reports/markdownified-datasets.md
+  - Reproducibility:
+      - Pretraining source pool: reproducibility/pretraining-source-pool.md
+      - Delphi seed repeats: reproducibility/delphi-seed-repeats.md
+  - Developer Guide:
+      - Contributing: dev-guide/contributing.md
+      - Agent Workflows: dev-guide/agent-workflows.md
+      - Experiment Records: dev-guide/experiment-records.md
+      - Research Engineering: dev-guide/research-engineering.md
+      - Large Data In Git: dev-guide/large-data.md
+      - Writing Style:
+          - House Style: dev-guide/writing-style/index.md
+          - Public Communication Conventions: dev-guide/writing-style/conventions.md
+          - Drafting: dev-guide/writing-style/drafting.md
+          - Prose Review: dev-guide/writing-style/review-prose.md
+          - Pull Requests and Commits: dev-guide/writing-style/pull-requests.md
+          - Issues: dev-guide/writing-style/issues.md
+          - Reference Docs: dev-guide/writing-style/reference-docs.md
+          - Tutorials: dev-guide/writing-style/tutorials.md
+          - Reports: dev-guide/writing-style/reports.md
+          - Blog Posts: dev-guide/writing-style/blog-posts.md
+          - Blog Exemplars: dev-guide/writing-style/blog-exemplars.md
+          - Discord: dev-guide/writing-style/discord.md
+      - Tutorial Guidelines: dev-guide/tutorial-guidelines.md
+      - Internal Onboarding: dev-guide/guidelines-internal.md
+      - Forking Policy: dev-guide/forking-policy.md
+      - SkyRL Runtime: dev-guide/skyrl.md
+      - Building Docs: dev-guide/building-docs.md
+      - Releasing to PyPI: dev-guide/releasing.md
+      - Snapshot Tests: dev-guide/snapshot-tests.md
+  - Technical Reference:
+      - Document Low-value Scoring: references/low-value-scoring.md
+      - Replay Low-value Model Card: model-cards/replay-low-value-v1.md
+      - Task Curation: references/task-curation.md
+      - Evaluation tasks: references/evaluation-tasks.md
+      - Specifying Hardware Resources: references/resource-config.md
+      - Default Steps: references/default-steps.md
+      - Launching RL experiments: references/rl-launching.md
+      - RL Data Atlas: references/rl-data-atlas.md
+      - Snowball Model Family Tree: references/snowball-family-tree.md
+      - Serving Numerical Parity: references/serving-parity.md
+      - Building Marina apps: references/marina.md
+      - Task rollouts: references/task-rollouts.md
+      - Training Configuration: references/train-config.md
+      - SFT data mixes: references/sft-mixes.md
+      - Gated DeltaNet-2 TPU kernel: references/gdn2-kernels.md
+      - HBM Optimization: references/hbm-optimization.md
+      - Hero Pipeline on H100: references/hero-pipeline-h100.md
+      - Perplexity Gap Analysis: references/perplexity-gap-analysis.md
+      - Browsing Buckets with fsutil: references/fsutil.md
+      - Analyzing Large Logs: references/logscan.md
+
+markdown_extensions:
+  - markdown.extensions.footnotes
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed
+  - pymdownx.arithmatex
+  - pymdownx.emoji
+  - pymdownx.tasklist
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - admonition
+  - footnotes
+  - attr_list
+  - toc:
+      permalink: true
+
+plugins:
+  - search:
+      lang: en
+      separator: '[\s\-\.]+'
+      # min_search_length: 2
+      # prebuild_index: true
+      # # indexing: 'full'
+      # properties:
+      #     - title
+      #     - tags
+      #     - content
+      #     - sections
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [".", "lib/marin/src"]
+          inventories:
+            - https://docs.python.org/3/objects.inv
+            - https://jax.readthedocs.io/en/latest/objects.inv
+            - https://haliax.readthedocs.io/en/latest/objects.inv
+            - https://levanter.readthedocs.io/en/latest/objects.inv
+            - https://docs.kidger.site/equinox/objects.inv
+            - https://einops.rocks/objects.inv
+          options:
+            annotations_path: brief
+            ignore_init_summary: true
+            docstring_style: google
+            show_source: false
+            docstring_section_style: list
+            heading_level: 4
+            inherited_members: true
+            merge_init_into_class: false
+            load_external_modules: true
+            show_signature_annotations: true
+            show_root_heading: true
+            show_root_full_path: false
+            show_bases: true
+            show_submodules: true
+            filters: ["!^_"]
+            show_if_no_docstring: true
+            show_symbol_type_heading: false
+            show_symbol_type_toc: false
+            show_category_heading: true
+            members_order: source
+            separate_signature: true
+            line_length: 60
+            signature_crossrefs: true
+
+  - include-markdown

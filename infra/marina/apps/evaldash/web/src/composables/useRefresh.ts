@@ -1,0 +1,71 @@
+/** Refetch after a rescan request is accepted, once a minute while visible, and when the tab regains visibility. */
+import { onMounted, onUnmounted, readonly, ref, type DeepReadonly, type Ref } from 'vue'
+import { apiPost } from '@/composables/useApi'
+
+const REFRESH_INTERVAL_MS = 60_000
+
+const listeners = new Set<() => void>()
+
+export function triggerRefresh(): void {
+  for (const listener of listeners) listener()
+}
+
+const refreshing = ref(false)
+const lastRefreshAt = ref<Date | null>(null)
+const refreshError = ref<string | null>(null)
+
+export interface ServerRefresh {
+  refreshing: DeepReadonly<Ref<boolean>>
+  lastRefreshAt: DeepReadonly<Ref<Date | null>>
+  refreshError: DeepReadonly<Ref<string | null>>
+  refreshNow: () => Promise<void>
+}
+
+/** Request a server-side ingest pass and refetch once the server accepts it. */
+async function refreshNow(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
+  refreshError.value = null
+  try {
+    await apiPost('api/refresh')
+    lastRefreshAt.value = new Date()
+    triggerRefresh()
+  } catch (e) {
+    refreshError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    refreshing.value = false
+  }
+}
+
+export function useServerRefresh(): ServerRefresh {
+  return {
+    refreshing: readonly(refreshing),
+    lastRefreshAt: readonly(lastRefreshAt),
+    refreshError: readonly(refreshError),
+    refreshNow,
+  }
+}
+
+/** Register `refetch` as the current view's data refresh for the component's lifetime. */
+export function onViewRefresh(refetch: () => void): void {
+  onMounted(() => listeners.add(refetch))
+  onUnmounted(() => listeners.delete(refetch))
+}
+
+/** Drive the visibility-aware auto-refresh timer; call once from the app root. */
+export function useAutoRefresh(): void {
+  let timer: number | undefined
+
+  function refreshWhenVisible() {
+    if (!document.hidden) triggerRefresh()
+  }
+
+  onMounted(() => {
+    timer = window.setInterval(refreshWhenVisible, REFRESH_INTERVAL_MS)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+  })
+  onUnmounted(() => {
+    if (timer !== undefined) window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', refreshWhenVisible)
+  })
+}
