@@ -1,16 +1,16 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures on the surrogate: Figures 4 to 7.
+"""Redraws of the paper's figures on the surrogate: Figures 4, 5, 7 and 8.
 
 - ``fig:b6`` (Figure 4): MARINER's and Olmix's in-sample fits to the fixed-model StarCoder sweeps of Figure 3B (1.0
   to 7.4B tokens), MARINER's fitted minima, and Olmix's picks, the swept mixture where its law is lowest, at their
   measured loss. Both models are fitted with this package.
 - ``fig:mariner-terms`` (Figure 5): ``mariner.model``'s benefit and harm at the parameter values the paper's panels
   print, and one bucket's predicted loss.
-- ``fig:r6`` (Figure 6): each surrogate's selection regret relative to a random pick against swarm size, from the
+- ``fig:r6`` (Figure 7): each surrogate's selection regret relative to a random pick against swarm size, from the
   out-of-fold learning-curve study in ``fits_learning_curves``.
-- ``fig:proposal-predictions`` (Figure 7): each model's trained proposal, its measured loss over three trainer seeds,
+- ``fig:proposal-predictions`` (Figure 8): each model's trained proposal, its measured loss over three trainer seeds,
   and all four models' predictions for it, from ``fits_proposal_predictions``.
 """
 
@@ -299,13 +299,13 @@ def draw_mariner_terms(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 6: selection regret against swarm size
+# Figure 7: selection regret against swarm size
 # ---------------------------------------------------------------------------------------------------------------
 
 LEARNING_CURVES_TABLE = "fits_learning_curves"
 # The studies of fits_learning_curves, which fit their models on the same subsets and folds of the main swarm. MARINER,
-# which all three fit, has the same rows in each; a model's rows come from the first study here that fits it.
-LEARNING_CURVE_STUDIES = ("mariner_regmix_oof", "pbt", "extra")
+# which the first three fit, has the same rows in each; a model's rows come from the first study here that fits it.
+LEARNING_CURVE_STUDIES = ("mariner_regmix_oof", "pbt", "extra", "sedova_oof")
 LEARNING_CURVE_MODELS = (Method.MARINER, Method.OLMIX, Method.REGMIX, Method.REGMIX_RELEASED, Method.SPLINE)
 OUT_OF_FOLD = "oof"
 # Strata: each fold, the folds' mean in a draw, and the Spearman correlation over the folds' pooled predictions.
@@ -389,6 +389,11 @@ def swarm_size_ticks(axis: Axes, summary: pd.DataFrame) -> None:
     axis.minorticks_off()
 
 
+def learning_curve_marker(model: Method) -> str:
+    """Distinguish Sedova et al.'s curve where several baselines meet."""
+    return "^" if model == Method.SEDOVA else "o"
+
+
 def draw_regret_panel(axis: Axes, summary: pd.DataFrame, objective: str, models: Sequence[Method]) -> None:
     """One objective's regret ratios against swarm size: each model's mean over the draws with its interval as a band,
     and its constant fits as hollow diamonds joined to its first ranked size; a random pick's ratio is 1."""
@@ -398,7 +403,13 @@ def draw_regret_panel(axis: Axes, summary: pd.DataFrame, objective: str, models:
         ranked, constant = rows[~rows["constant_fit"]], rows[rows["constant_fit"]]
         color = METHOD_COLORS[model]
         axis.fill_between(ranked["mixtures"], ranked["low"], ranked["high"], color=color, alpha=BAND_ALPHA, linewidth=0)
-        axis.plot(ranked["mixtures"], ranked["ratio"], color=color, marker="o", markerfacecolor="white")
+        axis.plot(
+            ranked["mixtures"],
+            ranked["ratio"],
+            color=color,
+            marker=learning_curve_marker(model),
+            markerfacecolor="white",
+        )
         if len(constant):
             joined = pd.concat([constant, ranked.iloc[:1]])
             axis.plot(joined["mixtures"], joined["ratio"], color=color, linestyle=":")
@@ -412,7 +423,14 @@ def draw_regret_panel(axis: Axes, summary: pd.DataFrame, objective: str, models:
 def learning_curve_handles(summary: pd.DataFrame, models: Sequence[Method]) -> list[Artist]:
     """The legend of the learning-curve panels: the models, the bands, a random pick and any constant fits."""
     handles: list[Artist] = [
-        Line2D([], [], color=METHOD_COLORS[model], marker="o", markerfacecolor="white", label=METHOD_LABELS[model])
+        Line2D(
+            [],
+            [],
+            color=METHOD_COLORS[model],
+            marker=learning_curve_marker(model),
+            markerfacecolor="white",
+            label=METHOD_LABELS[model],
+        )
         for model in models
     ]
     handles += [
@@ -435,7 +453,7 @@ def learning_curve_handles(summary: pd.DataFrame, models: Sequence[Method]) -> l
 
 
 def draw_learning_curves(root: Path) -> FigureData:
-    """Figure 6: selection regret relative to a random pick against swarm size, for each objective."""
+    """Figure 7: selection regret relative to a random pick against swarm size, for each objective."""
     ratios = learning_curve_summary(root, LEARNING_CURVE_MODELS)[REGRET_COLUMNS]
     figure, axes = panels(len(OBJECTIVES), legend_height=0.6, sharey=True)
     for axis, objective in zip(axes, OBJECTIVES, strict=True):
@@ -450,7 +468,7 @@ def draw_learning_curves(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 7: each model's proposal, its measured loss and every model's prediction
+# Figure 8: each model's proposal, its measured loss and every model's prediction
 # ---------------------------------------------------------------------------------------------------------------
 
 PROPOSAL_MODELS = (Method.MARINER, Method.OLMIX, Method.SPLINE, Method.REGMIX)
@@ -546,7 +564,7 @@ def proposal_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_proposal_predictions(root: Path) -> FigureData:
-    """Figure 7: each proposal's measured loss (mean and standard deviation over the trainer seeds), and every
+    """Figure 8: each proposal's measured loss (mean and standard deviation over the trainer seeds), and every
     model's prediction for it.
 
     Raises ``ValueError`` naming the (proposal, predictor) pairs the snapshot has no prediction for.

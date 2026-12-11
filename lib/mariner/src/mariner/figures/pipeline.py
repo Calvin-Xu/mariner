@@ -8,8 +8,8 @@ with and without simulated epoching, the target's loss, and the excess loss that
 surrogate panel fits MARINER, Olmix and LightGBM's boosted trees to six of the matched proxy's means
 (``surrogate_values``). The lower panels draw each mixture's Uncheatable loss across the compute ladder with its
 fitted power law and MARINER's compute multiples (``scaling_values``), and downstream accuracy at 1e21 FLOPs
-(``accuracy_values``). Figure 9 (``mariner.figures.results``) draws the loss panel for both objectives, and Figure
-8 draws the accuracy values against each task group's OlmoBaseEval Easy BPB.
+(``accuracy_values``). Figure 10 (``mariner.figures.results``) draws the loss panel for both objectives, and Figure
+11 draws the accuracy values against each task group's OlmoBaseEval Easy BPB.
 
 LightGBM brings its own OpenMP runtime, and on macOS two OpenMP runtimes in one process can crash once both have
 started thread pools: scikit-learn's k-means starts one. The trees run on one thread (``num_threads``), ``mariner
@@ -217,7 +217,7 @@ def draw_scaling(axis: Axes, values: dict[str, pd.DataFrame], objective: str) ->
 
 
 def accuracy_values(root: Path) -> dict[str, pd.DataFrame]:
-    """Each mixture's mean OlmoBaseEval Easy accuracy (%) and BPB at 1e21 FLOPs by task group (Figures 1 and 8).
+    """Each mixture's mean OlmoBaseEval Easy accuracy (%) and BPB at 1e21 FLOPs by task group (Figures 1 and 11).
 
     The ``ladder_accuracy`` runs train each mixture at 1e21 FLOPs, Olmix's and MARINER's proposals for OlmoBaseEval
     Easy; ``All`` is the mean of the 51 tasks.

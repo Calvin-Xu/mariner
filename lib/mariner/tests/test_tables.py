@@ -9,7 +9,7 @@ from mariner.cli import INPUT_ERROR_STATUS, main
 from mariner.tables import format_scaling_main, scaling_main_table
 
 NUMBER = re.compile(r"\d+\.\d+")
-# tab:scaling-main as sections/results.tex:22-25 prints it: each row's 11 numbers in print order, the 3e18 means and
+# tab:scaling-main as sections/results.tex:41-44 prints it: each row's 11 numbers in print order, the 3e18 means and
 # standard deviations, the losses at 2e19 to 1e21 FLOPs, and the accuracy (%).
 PRINTED_SCALING_MAIN = {
     "Proportional": ["1.038", "0.001", "0.902", "0.770", "0.721", "1.198", "0.004", "0.972", "0.754", "0.673", "30.1"],

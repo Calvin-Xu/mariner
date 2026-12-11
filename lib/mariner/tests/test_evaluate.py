@@ -38,13 +38,13 @@ FOLD_LABELS = Path(__file__).parent / "data" / "qwen3_fold_labels.csv"
 PAPER_REPEATS = 5
 PERTURBED_RUN = 7
 
-# MARINER's row of the paper's surrogate benchmark (Table 10) in fits_surrogate_benchmark: the metrics of one
-# repeat's pooled out-of-fold predictions. Uncheatable takes about 65 s; OlmoBaseEval Easy, about 8 minutes.
-TABLE_10_MODEL = "weibull_softplus_unscaled@kappa_floor_link_flat15_nocap"
-TABLE_10_OBJECTIVE = "uncheatable"
+# The released surrogate benchmark pools one repeat's out-of-fold predictions. Table 11 prints its Spearman
+# correlations (sections/appendix.tex:329-342). Uncheatable takes about 65 s and OlmoBaseEval Easy about 8 minutes.
+BENCHMARK_MODEL = "weibull_softplus_unscaled@kappa_floor_link_flat15_nocap"
+BENCHMARK_OBJECTIVE = "uncheatable"
 # The prediction tolerance: the metrics are computed from predictions that match the research fit's within it.
-TABLE_10_TOLERANCE = 1e-6
-TABLE_10_COLUMNS = {  # SelectionMetrics field -> fits_surrogate_benchmark column
+BENCHMARK_TOLERANCE = 1e-6
+BENCHMARK_COLUMNS = {  # SelectionMetrics field -> fits_surrogate_benchmark column
     "rmse": "rmse",
     "spearman": "spearman",
     "regret_at_1": "regret_at_1",
@@ -185,23 +185,23 @@ def test_outer_fold_labels_match_paper_schedule(snapshot):
 
 @pytest.mark.data_integration
 @pytest.mark.timeout(300)
-def test_cross_validate_reproduces_table_10_mariner_row_on_uncheatable(snapshot):
-    swarm = release_swarm(snapshot, MAIN_SWARM, TABLE_10_OBJECTIVE)
-    objective = objective_from_tasks(release_tasks(snapshot), TABLE_10_OBJECTIVE)
-    anchors = release_anchors(snapshot, MAIN_SWARM, TABLE_10_OBJECTIVE)
+def test_cross_validate_reproduces_surrogate_benchmark_on_uncheatable(snapshot):
+    swarm = release_swarm(snapshot, MAIN_SWARM, BENCHMARK_OBJECTIVE)
+    objective = objective_from_tasks(release_tasks(snapshot), BENCHMARK_OBJECTIVE)
+    anchors = release_anchors(snapshot, MAIN_SWARM, BENCHMARK_OBJECTIVE)
     table = cross_validate(swarm, objective, anchors, repeats=1)
     # The pooled out-of-fold predictions of every run but the calibration row.
     metrics = selection_metrics(table[PREDICTED_COLUMN].to_numpy(), table[MEASURED_COLUMN].to_numpy())
     assert metrics.rows == len(swarm.runs) - 1
     benchmark = read_table(snapshot, "fits_surrogate_benchmark")
     released = benchmark[
-        (benchmark["model"] == TABLE_10_MODEL)
+        (benchmark["model"] == BENCHMARK_MODEL)
         & (benchmark["swarm"] == MAIN_SWARM)
-        & (benchmark["objective"] == TABLE_10_OBJECTIVE)
+        & (benchmark["objective"] == BENCHMARK_OBJECTIVE)
     ]
     assert len(released) == 1
     gaps = {
         field: abs(getattr(metrics, field) - float(released[column].iloc[0]))
-        for field, column in TABLE_10_COLUMNS.items()
+        for field, column in BENCHMARK_COLUMNS.items()
     }
-    assert all(gap <= TABLE_10_TOLERANCE for gap in gaps.values()), gaps
+    assert all(gap <= BENCHMARK_TOLERANCE for gap in gaps.values()), gaps

@@ -1,31 +1,37 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures on two-phase schedules (Appendix E): Figures 25 (``fig:a-curricula-sweeps``), 26
-(``fig:a-switch-smoothing``) and 27 (``fig:a-ramp-schedules``).
+"""Redraws of the paper's figures on two-phase schedules: Figure 20 (``fig:curricula``) of Section 6.5, and Figures 29
+(``fig:a-curricula-sweeps``), 30 (``fig:a-switch-smoothing``) and 31 (``fig:a-ramp-schedules``) of Appendix E.
 
 A two-phase schedule trains a model on one Nemotron-CC/StarCoder mixture for the first 80% of training and on another
-for the learning-rate decay. The model has 210M parameters, except along two of Figure 25C's paths, which add
-parameters up to 1.2B. A gain is the programming-languages BPB of a selected single-phase mixture minus that of a
+for the learning-rate decay. A gain is the programming-languages BPB of a selected single-phase mixture minus that of a
 selected two-phase schedule, so a positive gain favors the schedule.
 
-- ``fig:a-curricula-sweeps`` (Figure 25): the gains measured on five fresh paired seeds in each of the 28 blocks of
-  token budget and StarCoder pool (``starcoder_curricula``), with their 95% paired-t intervals and whether they stay
-  positive after Holm correction over the blocks: against the budget for four pools (A), and across all seven pools at
-  the longest budget (B). Panel C draws the gains of the fitted loss surfaces along three matched-compute paths
-  (``starcoder_curricula_matched_nd``) and, at the one cell that qualified, the gain measured on eight fresh pairs
-  (``starcoder_curricula_matched_nd_confirmation``) with its 95% paired-t interval.
-- ``fig:a-switch-smoothing`` (Figure 26): the change, around an abrupt switch, of the gap between two-phase runs and
+- ``fig:curricula`` (Figure 20) and ``fig:a-curricula-sweeps`` (Figure 29) draw the same values: how much the selected
+  single-phase mixture lowers programming-languages BPB from proportional mixing (A, C), and the two-phase gain (B, D).
+  A and B follow three matched-compute paths from a 210M-parameter model trained on 1.0B tokens, which add tokens,
+  parameters or both, with StarCoder repeated as often as in the target run. C and D draw the 28 blocks of token
+  budget and StarCoder pool of the replay sweeps (Figures 25 and 26), whose gains ``starcoder_curricula`` gives; the
+  pool at the target's repetition holds the path that adds tokens. A point is the mean over five fresh paired seeds
+  where a block trained the cell's model and budget, and the fitted quartic surface of the matched-compute cell
+  (``starcoder_curricula_matched_nd``) elsewhere. Dashed lines add the two-phase gain to the single-phase reduction.
+  Figure 20 draws gains below zero at zero, as the paper's does, and Figure 29 draws them as measured, with the
+  released 95% paired-t intervals.
+- ``fig:a-switch-smoothing`` (Figure 30): the change, around an abrupt switch, of the gap between two-phase runs and
   their paired single-phase runs, relative to the gap 64 steps before the switch (A); and the gain in final
   programming-languages BPB of linear ramps over the abrupt switch at the same seed (B), both from sub-tables of
   ``starcoder_transition``. The ramps' widths come from ``starcoder_ramp_designs``.
-- ``fig:a-ramp-schedules`` (Figure 27): the StarCoder share of each 2,048-sequence block under the abrupt switch and
+- ``fig:a-ramp-schedules`` (Figure 31): the StarCoder share of each 2,048-sequence block under the abrupt switch and
   each ramp, as the data loader allocated it (``starcoder_ramp_designs``' per-block counts), for the first data seed,
   as the paper's figure shows one seed; the released runs of the other seeds have the same blocks. Its values also
   hold each run's StarCoder total and the part of it drawn before the decay, at every seed.
 
-The panels draw the intervals the dataset releases, except the confirmation's, which the release gives as its eight
-pairs.
+Figures 20 and 29 measure reductions from proportional mixing's run in each single-phase sweep of ``starcoder_curves``
+at the proportional share, 3.6% StarCoder, the smallest share of a matched-compute cell's sweep. A replay sweep whose
+pool holds more StarCoder than that share draws repeats none of it there, so its run and the matched-compute cell's run
+at the same model and budget train the same mixture on unrepeated data, and the paper's figure averages the two; the
+two smallest pools, which repeat StarCoder at that share, take their own run alone.
 """
 
 from __future__ import annotations
@@ -39,7 +45,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from mariner.data import read_table, require_columns
 from mariner.figures.layout import (
@@ -52,226 +60,372 @@ from mariner.figures.layout import (
     panel_legend,
     panels,
     scale_colors,
-    t_interval,
 )
-from mariner.figures.repetition import FULL_POOL, pool_colors, pool_label, repetition_label
-from mariner.figures.starcoder import CURRICULA_TABLE, tokens_label
+from mariner.figures.repetition import replay_sweeps
+from mariner.figures.starcoder import CURRICULA_TABLE, CURVES_TABLE, atlas_sweeps, parameters_label, tokens_label
 from mariner.optimize import MIXTURE_BLOCK_SIZE
 
 GAIN_SCALE = 1e3  # gains are drawn in 1e-3 BPB
 GAIN_LABEL = "Two-phase gain (1e-3 BPB)"
 ZERO_STYLE = {"color": NEUTRAL, "linewidth": 0.8, "zorder": 1}
-DODGE = 0.04  # log-spaced offset between panel A's pools at one budget
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 25: two-phase gains across token budgets, StarCoder repetition and matched compute
+# Figures 20 and 29: two-phase gains along matched-compute paths and across token budgets and StarCoder pools
 # ---------------------------------------------------------------------------------------------------------------
 
 MATCHED_TABLE = "starcoder_curricula_matched_nd"
-CONFIRMATION_TABLE = "starcoder_curricula_matched_nd_confirmation"
+MATCHED_FAMILY = "matched_nd"  # starcoder_curves' family of the matched-compute cells' single-phase sweeps
+TARGET_REPETITION = 1.0  # starcoder_curricula's epoch_multiplier of the pool repeated as often as in the target run
+SCALE_KEYS = ["total_parameters", "train_tokens"]  # a model size and token budget, which name a cell, block or sweep
+SHARE_TOLERANCE = 1e-12  # every sweep's run at the proportional share records the same share
 BLOCK_COLUMNS = {
-    "materialized_tokens": "train_tokens",
     "support_id": "support_id",
     "support_order": "support_order",
     "epoch_multiplier": "epoch_multiplier",
+    "total_parameters": "total_parameters",
+    "materialized_tokens": "train_tokens",
+    "starcoder_realized_support_tokens": "support_tokens",
     "pair_count": "pairs",
+    "fresh_tied_mean_bpb": "single_phase_bpb",
     "mean_gain_bpb": "gain_bpb",
     "ci95_low": "low_bpb",
     "ci95_high": "high_bpb",
-    "paired_t_holm_p": "holm_p",
     "holm_positive": "holm_positive",
 }
-BUDGET_PANEL_POOLS = (FULL_POOL, "m025", "m100", "m400")  # panel A's StarCoder pools, by starcoder_curricula's id
 CELL_COLUMNS = {
     "cell_id": "cell_id",
     "track_memberships": "track_memberships",
+    "total_parameters": "total_parameters",
     "materialized_tokens": "train_tokens",
     "compute_flops": "compute_flops",
-    "policy_class_gap_bpb": "gain_bpb",
-    "stage1_policy_class_gain_bpb": "stage1_gain_bpb",
-    "confirmation_eligible": "confirmation_eligible",
+    "fitted_tied_bpb": "single_phase_bpb",
+    "fitted_gain_tied_minus_untied_bpb": "gain_bpb",
 }
-CONFIRMATION_COLUMNS = ["cell_id", "pair_seed", "gain_tied_minus_untied_bpb"]
+GAIN_PANELS = [["paths_reduction", "paths_gain"], ["pools_reduction", "pools_gain"]]
 
 
 class ComputePath(StrEnum):
-    """Panel C's matched-compute paths from the 210M-parameter model at 1.0B tokens, by ``track_memberships``."""
+    """The matched-compute paths from the 210M-parameter model at 1.0B tokens, by ``track_memberships``."""
 
     TOKENS = "increase_d"
     TOKENS_AND_PARAMETERS = "increase_nd"
     PARAMETERS = "increase_n"
 
 
-PATH_LABELS = {
-    ComputePath.TOKENS: "tokens, at 210M parameters",
-    ComputePath.TOKENS_AND_PARAMETERS: "tokens and parameters",
-    ComputePath.PARAMETERS: "parameters, at 1.0B tokens",
-}
-PATH_COLORS = {
-    ComputePath.TOKENS: "#2A9D8F",
-    ComputePath.TOKENS_AND_PARAMETERS: "#3D5A80",
-    ComputePath.PARAMETERS: "#9A8C98",
-}
-CONFIRMATION_STYLE = {"marker": "*", "markersize": 11, "color": "black", "markeredgecolor": "white", "zorder": 6}
+class Gains(StrEnum):
+    """How a figure draws the two-phase gains: below zero at zero (Figure 20), or as measured with their intervals
+    (Figure 29)."""
+
+    FLOORED = "floored"
+    MEASURED = "measured"
 
 
-def curricula_blocks(root: Path) -> pd.DataFrame:
-    """The 28 blocks of token budget and StarCoder pool: each fresh-seed gain with its 95% paired-t interval, its
-    Holm-adjusted p-value and whether it stays positive, by pool and then by budget."""
+# The path that adds tokens takes the token budgets' colors of panels C and D, and is drawn last, over the shared start.
+PATH_COLORS = {ComputePath.TOKENS_AND_PARAMETERS: "#2A9D8F", ComputePath.PARAMETERS: "#8A9099"}
+PATH_ORDER = (ComputePath.PARAMETERS, ComputePath.TOKENS_AND_PARAMETERS, ComputePath.TOKENS)
+MARKER_SIZE = 4.5
+RING_STYLE = {
+    "marker": "o",
+    "markersize": 9.5,
+    "markerfacecolor": "none",
+    "markeredgecolor": "#D62728",
+    "markeredgewidth": 1.0,
+    "linestyle": "none",
+    "zorder": 5,
+}
+TARGET_POOL_COLOR = "#E8C547"  # the band over panels C and D's pool at the target's repetition
+TARGET_POOL_ALPHA = 0.35
+
+
+def gain_blocks(root: Path) -> pd.DataFrame:
+    """The 28 blocks of token budget and StarCoder pool, by pool and then by budget: each one's fresh-seed single-phase
+    BPB and two-phase gain, the gain's 95% paired-t interval and whether it stays positive after Holm correction, and
+    the pool's S/D (``support_ratio``), its unique StarCoder tokens over the token budget."""
     table = read_table(root, CURRICULA_TABLE)
     require_columns(table, list(BLOCK_COLUMNS), CURRICULA_TABLE)
     blocks = table[list(BLOCK_COLUMNS)].rename(columns=BLOCK_COLUMNS)
+    blocks["support_ratio"] = blocks["support_tokens"] / blocks["train_tokens"]
     return blocks.sort_values(["support_order", "train_tokens"], ignore_index=True)
 
 
-def path_cells(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The matched-compute cells, and each path's cells by compute (a cell can lie on several paths).
+def matched_cells(root: Path) -> pd.DataFrame:
+    """The matched-compute cells, with the fitted surface's single-phase BPB and gain, and the paths each lies on.
 
     Raises ``ValueError`` unless every cell's ``track_memberships`` is a list of known paths.
     """
     table = read_table(root, MATCHED_TABLE)
     require_columns(table, list(CELL_COLUMNS), MATCHED_TABLE)
     cells = table[list(CELL_COLUMNS)].rename(columns=CELL_COLUMNS)
-    rows = []
+    memberships = []
     for cell in cells.itertuples():
-        memberships = ast.literal_eval(str(cell.track_memberships))
-        if not isinstance(memberships, list) or not set(memberships) <= set(ComputePath):
+        paths = ast.literal_eval(str(cell.track_memberships))
+        if not isinstance(paths, list) or not set(paths) <= set(ComputePath):
             raise ValueError(f"{MATCHED_TABLE} puts {cell.cell_id} on unknown paths: {cell.track_memberships}")
-        rows += [
-            {"path": path, "cell_id": cell.cell_id, "compute_flops": cell.compute_flops, "gain_bpb": cell.gain_bpb}
-            for path in memberships
-        ]
-    paths = pd.DataFrame(rows).sort_values(["path", "compute_flops"], ignore_index=True)
-    return cells.drop(columns="track_memberships"), paths
+        memberships.append(tuple(ComputePath(path) for path in paths))
+    return cells.assign(track_memberships=memberships)
 
 
-def confirmation_gain(root: Path, cells: pd.DataFrame) -> pd.DataFrame:
-    """The confirmed cell's measured gain: the mean over its fresh pairs with a 95% paired-t interval, the number of
-    distinct pair seeds, and how many pairs favor the two-phase schedule. Raises ``ValueError`` unless the pairs come
-    from one cell of ``cells``."""
-    pairs = read_table(root, CONFIRMATION_TABLE)
-    require_columns(pairs, CONFIRMATION_COLUMNS, CONFIRMATION_TABLE)
-    confirmed = pairs["cell_id"].unique()
-    if len(confirmed) != 1 or confirmed[0] not in set(cells["cell_id"]):
-        raise ValueError(f"{CONFIRMATION_TABLE} holds pairs of {list(confirmed)}, not of one {MATCHED_TABLE} cell")
-    gains = pairs["gain_tied_minus_untied_bpb"].to_numpy(float)
-    mean, half = t_interval(gains)
-    compute = cells.loc[cells["cell_id"] == confirmed[0], "compute_flops"].iloc[0]
-    row = {
-        "cell_id": confirmed[0],
-        "compute_flops": compute,
-        "pairs": len(gains),
-        "seeds": int(pairs["pair_seed"].nunique()),
-        "positive_pairs": int((gains > 0).sum()),
-        "gain_bpb": mean,
-        "low_bpb": mean - half,
-        "high_bpb": mean + half,
-    }
-    return pd.DataFrame([row])
+def unique_match(left: pd.DataFrame, right: pd.DataFrame, what: str) -> pd.Series:
+    """For each row of ``left``, the index label of the one row of ``right`` with its model size and token budget.
+
+    Raises ``ValueError`` naming ``what`` unless every row of ``left`` matches exactly one row of ``right``.
+    """
+    labels = right.reset_index(names="match")[["match", *SCALE_KEYS]]
+    matched = left[SCALE_KEYS].reset_index(names="row").merge(labels, how="left", on=SCALE_KEYS)
+    counts = matched.groupby("row")["match"].count()
+    if (counts != 1).any():
+        raise ValueError(f"{what}: {int((counts != 1).sum())} of {len(left)} rows do not match exactly one")
+    return matched.set_index("row")["match"].loc[left.index]
 
 
-def draw_gains(axis: Axes, x: np.ndarray, rows: pd.DataFrame, colors: Sequence[tuple[float, ...] | str]) -> None:
-    """Gains at ``x`` with their intervals, a filled marker where the gain stays positive after Holm correction."""
-    gain = rows["gain_bpb"].to_numpy(float) * GAIN_SCALE
+def with_proportional(root: Path, blocks: pd.DataFrame, cells: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, float]:
+    """``blocks`` and ``cells`` with proportional mixing's BPB at their model and budget (``proportional_bpb``), and
+    the proportional share; each block also counts the runs it averages (``proportional_runs``).
+
+    A cell's is the run at the smallest share of its single-phase sweep in ``starcoder_curves``, the proportional share.
+    A block's is its replay sweep's run at that share, averaged with the run of the cell at the same model and budget
+    when neither repeats StarCoder. Raises ``ValueError`` unless each cell has one sweep, the sweeps share their
+    smallest share, each block has one cell and one replay sweep, and each replay sweep has one run at the share.
+    """
+    curves = read_table(root, CURVES_TABLE)
+    require_columns(curves, ["curve_ref", "family", *SCALE_KEYS], CURVES_TABLE)
+    family = curves[curves["family"] == MATCHED_FAMILY].set_index("curve_ref")
+    refs = unique_match(cells, family, f"the {MATCHED_FAMILY} sweeps of {CURVES_TABLE} against {MATCHED_TABLE}")
+    sweeps = atlas_sweeps(root, refs)
+    shares = {float(sweeps[ref].shares[0]) for ref in refs}
+    if len(shares) != 1:
+        raise ValueError(f"the {MATCHED_FAMILY} sweeps of {CURVES_TABLE} start at {len(shares)} shares, not one")
+    (share,) = shares
+    cells = cells.assign(
+        proportional_bpb=[float(sweeps[ref].bpb[0]) for ref in refs],
+        proportional_epochs=[share * sweeps[ref].starcoder_epochs_at_p1 for ref in refs],
+    )
+    block_cells = cells.loc[unique_match(blocks, cells, f"the blocks of {CURRICULA_TABLE} against {MATCHED_TABLE}")]
+    cell_bpb, cell_epochs = (
+        block_cells["proportional_bpb"].to_numpy(float),
+        block_cells["proportional_epochs"].to_numpy(float),
+    )
+    replays = {(replay.support_id, replay.sweep.train_tokens): replay.sweep for replay in replay_sweeps(root)}
+    keys = zip(blocks["support_id"].astype(str), blocks["train_tokens"].astype(float), strict=True)
+    proportional, runs = [], []
+    for (support, tokens), bpb_at_cell, epochs_at_cell in zip(keys, cell_bpb, cell_epochs, strict=True):
+        sweep = replays[support, tokens]
+        at_share = np.flatnonzero(np.isclose(sweep.shares, share, rtol=0, atol=SHARE_TOLERANCE))
+        if len(at_share) != 1:
+            raise ValueError(f"the replay sweep {sweep.name} has {len(at_share)} runs at the proportional share")
+        bpb = [float(sweep.bpb[at_share[0]])]
+        if share * sweep.starcoder_epochs_at_p1 <= 1 and epochs_at_cell <= 1:
+            bpb.append(float(bpb_at_cell))
+        proportional.append(float(np.mean(bpb)))
+        runs.append(len(bpb))
+    blocks = blocks.assign(proportional_bpb=proportional, proportional_runs=runs)
+    return blocks, cells.drop(columns="proportional_epochs"), share
+
+
+def path_points(blocks: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
+    """Each path's points by compute. Where a block trained the cell's model and budget with StarCoder at the target's
+    repetition, the point is that block's fresh-seed means (``measured``); elsewhere it is the cell's fitted surface,
+    which has no interval and no test."""
+    target = blocks[blocks["epoch_multiplier"] == TARGET_REPETITION]
+    if target.duplicated(SCALE_KEYS).any():
+        raise ValueError(f"{CURRICULA_TABLE} repeats a model and budget among its blocks at the target's repetition")
+    measured = ["proportional_bpb", "single_phase_bpb", "gain_bpb", "low_bpb", "high_bpb", "holm_positive", "pairs"]
+    points = cells.merge(
+        target[[*SCALE_KEYS, *measured]], how="left", on=SCALE_KEYS, suffixes=("_fitted", ""), indicator="measured"
+    )
+    points["measured"] = points["measured"] == "both"
+    for column in ("proportional_bpb", "single_phase_bpb", "gain_bpb"):
+        points[column] = points[column].where(points["measured"], points[f"{column}_fitted"])
+    points["holm_positive"] = points["holm_positive"].eq(True)  # a fitted surface has no test
+    points = points.explode("track_memberships").rename(columns={"track_memberships": "path"})
+    points["path"] = points["path"].map(str)
+    columns = ["path", "cell_id", "compute_flops", "total_parameters", "train_tokens", "measured", *measured]
+    return points[columns].sort_values(["path", "compute_flops"], ignore_index=True)
+
+
+def support_ratio_label(ratio: float) -> str:
+    """A pool's S/D as a percentage to two significant digits, or >100% for a pool larger than the token budget."""
+    return ">100%" if ratio > 1 else f"{100 * ratio:.2g}%"
+
+
+def with_gains(points: pd.DataFrame, gains: Gains) -> pd.DataFrame:
+    """``points`` with their reduction from proportional mixing, the gain as drawn, and the reduction to the two-phase
+    schedule: the reduction plus the drawn gain."""
+    drawn = points["gain_bpb"].clip(lower=0.0) if gains is Gains.FLOORED else points["gain_bpb"]
+    reduction = points["proportional_bpb"] - points["single_phase_bpb"]
+    return points.assign(reduction_bpb=reduction, drawn_gain_bpb=drawn, two_phase_reduction_bpb=reduction + drawn)
+
+
+def two_phase_values(root: Path, gains: Gains) -> dict[str, pd.DataFrame]:
+    """The blocks and the paths' points as Figures 20 and 29 draw them, and the proportional share.
+
+    Each pool's S/D label rounds its median over the four budgets, across which the pools' S/D differ by under 0.3%.
+    """
+    blocks, cells, share = with_proportional(root, gain_blocks(root), matched_cells(root))
+    labels = blocks.groupby("support_id")["support_ratio"].median().map(support_ratio_label)
+    blocks = with_gains(blocks.assign(support_label=blocks["support_id"].map(labels)), gains)
+    paths = with_gains(path_points(blocks, cells), gains)
+    return {"blocks": blocks, "paths": paths, "proportional": pd.DataFrame({"share": [share]})}
+
+
+def draw_points(
+    axis: Axes,
+    x: Sequence[float],
+    y: Sequence[float],
+    colors: Sequence[tuple[float, ...] | str],
+    filled: Sequence[bool] | None,
+    linestyle: str = "-",
+) -> None:
+    """A line through the points, each segment in its end point's color, and, unless ``filled`` is None, a marker at
+    each point: filled for a fresh-seed mean, hollow for a fitted surface."""
+    positions, values = np.asarray(x, float), np.asarray(y, float)
+    for end in range(1, len(positions)):
+        segment = slice(end - 1, end + 1)
+        axis.plot(positions[segment], values[segment], color=colors[end], linestyle=linestyle, zorder=3)
+    if filled is None:
+        return
+    for position, value, color, fill in zip(positions, values, colors, filled, strict=True):
+        face = color if fill else "white"
+        axis.plot([position], [value], "o", color=color, markerfacecolor=face, markersize=MARKER_SIZE, zorder=4)
+
+
+def draw_tests(
+    axis: Axes, x: Sequence[float], rows: pd.DataFrame, colors: Sequence[tuple[float, ...] | str], gains: Gains
+) -> None:
+    """A ring at each gain that stays positive after Holm correction, and, where gains are drawn as measured, each
+    fresh-seed gain's 95% paired-t interval (a fitted gain has none)."""
+    positions = np.asarray(x, float)
+    gain = rows["drawn_gain_bpb"].to_numpy(float) * GAIN_SCALE
+    positive = rows["holm_positive"].to_numpy(bool)
+    axis.plot(positions[positive], gain[positive], **RING_STYLE)
+    if gains is Gains.FLOORED:
+        return
     low, high = rows["low_bpb"].to_numpy(float) * GAIN_SCALE, rows["high_bpb"].to_numpy(float) * GAIN_SCALE
-    for position, value, bottom, top, positive, color in zip(
-        x, gain, low, high, rows["holm_positive"], colors, strict=True
-    ):
-        axis.plot([position, position], [bottom, top], color=color, linewidth=0.9, alpha=0.8, zorder=2)
-        face = color if positive else "white"
-        axis.plot([position], [value], "o", color=color, markerfacecolor=face, markersize=5, zorder=4)
+    for position, bottom, top, color in zip(positions, low, high, colors, strict=True):
+        axis.plot([position, position], [bottom, top], color=color, linewidth=0.9, zorder=2)
 
 
-def draw_curricula_sweeps(root: Path) -> FigureData:
-    """Figure 25: two-phase gains against the token budget (A), StarCoder repetition at the longest budget (B), and
-    training compute along matched-compute paths (C)."""
-    blocks = curricula_blocks(root)
-    cells, paths = path_cells(root)
-    confirmation = confirmation_gain(root, cells)
-    colors = pool_colors(list(blocks.sort_values("support_order")["support_id"]))
-    pairs = blocks["pairs"].unique()
-    interval = f"bars: {CONFIDENCE:.0%} paired-t over {', '.join(map(str, pairs))} fresh pairs"
-    figure, axes = panels(3, legend_height=1.1)
-    budget_axis, repetition_axis, compute_axis = axes
+def budget_handle(colors: Sequence[tuple[float, ...] | str], linestyle: str = "-") -> tuple[Line2D, ...]:
+    """A legend handle of one short line per token budget's color, for the path that adds tokens."""
+    return tuple(Line2D([], [], color=color, linestyle=linestyle) for color in colors)
+
+
+def draw_two_phase_gains(root: Path, gains: Gains) -> FigureData:
+    """Figures 20 and 29: the reductions from proportional mixing (A, C) and the two-phase gains (B, D) along three
+    matched-compute paths (A, B) and across the replay sweeps' token budgets and StarCoder pools (C, D)."""
+    values = two_phase_values(root, gains)
+    blocks, paths = values["blocks"], values["paths"]
     budgets = np.sort(blocks["train_tokens"].unique())
-    budget_rows = blocks[blocks["support_id"].isin(BUDGET_PANEL_POOLS)]
-    handles = []
-    for offset, (support, rows) in enumerate(budget_rows.groupby("support_id", sort=False)):
-        color = colors[str(support)]
-        # Pools side by side at each budget, so that their intervals do not overlap.
-        x = rows["train_tokens"].to_numpy(float) * np.exp(DODGE * (offset - (len(BUDGET_PANEL_POOLS) - 1) / 2))
-        budget_axis.plot(x, rows["gain_bpb"] * GAIN_SCALE, color=color, linewidth=1.2, zorder=3)
-        draw_gains(budget_axis, x, rows, [color] * len(rows))
-        handles.append(Line2D([], [], color=color, marker="o", label=pool_label(rows["epoch_multiplier"].iloc[0])))
-    panel_legend(budget_axis, handles, ncols=2)
-    budget_axis.set_xscale("log")
-    budget_axis.set_xticks(budgets, [tokens_label(budget) for budget in budgets])
-    budget_axis.minorticks_off()
-    budget_axis.set_xlabel("Training tokens D (210M-parameter model)")
-    budget_axis.set_title("A. Gain against the token budget")
-    longest = blocks[blocks["train_tokens"] == budgets[-1]].sort_values("support_order")
-    positions = np.arange(len(longest), dtype=float)
-    repetition_axis.plot(positions, longest["gain_bpb"] * GAIN_SCALE, color=NEUTRAL, linestyle=":", linewidth=0.9)
-    draw_gains(repetition_axis, positions, longest, [colors[support] for support in longest["support_id"]])
-    labels = [repetition_label(multiplier).replace(" ", "\n") for multiplier in longest["epoch_multiplier"]]
-    repetition_axis.set_xticks(positions, labels)
-    repetition_axis.set_xlabel("StarCoder repetition, relative to the target run's")
-    repetition_axis.set_title(f"B. Gain at {tokens_label(budgets[-1])} tokens")
+    budget_colors = dict(zip(budgets, scale_colors(len(budgets)), strict=True))
+    figure, axes = mosaic(GAIN_PANELS, columns=2, rows=2, legend_height=1.7)
+    axes["pools_gain"].sharey(axes["paths_gain"])
+    path_reduction, path_gain = axes["paths_reduction"], axes["paths_gain"]
+    for path in PATH_ORDER:
+        rows = paths[paths["path"] == path]
+        if path is ComputePath.TOKENS:
+            colors = [budget_colors[tokens] for tokens in rows["train_tokens"]]
+        else:
+            colors = [PATH_COLORS[path]] * len(rows)
+        compute, filled = rows["compute_flops"], rows["measured"]
+        draw_points(path_reduction, compute, rows["reduction_bpb"], colors, filled)
+        draw_points(path_gain, compute, rows["drawn_gain_bpb"] * GAIN_SCALE, colors, filled)
+        draw_tests(path_gain, compute, rows, colors, gains)
+        if path is ComputePath.TOKENS:
+            draw_points(path_reduction, compute, rows["two_phase_reduction_bpb"], colors, None, linestyle="--")
+    start = paths.sort_values("compute_flops").iloc[0]
+    rungs = np.sort(paths.loc[paths["path"] == ComputePath.TOKENS, "compute_flops"].unique())
+    path_labels = {
+        ComputePath.TOKENS: f"adding tokens, at {parameters_label(start['total_parameters'])} parameters",
+        ComputePath.PARAMETERS: f"adding parameters, at {tokens_label(start['train_tokens'])} tokens",
+        ComputePath.TOKENS_AND_PARAMETERS: "adding tokens and parameters",
+    }
+    for axis in (path_reduction, path_gain):
+        axis.set_xscale("log")
+        axis.set_xticks(rungs, [flops_label(compute) for compute in rungs])
+        axis.minorticks_off()
+        axis.set_xlabel("Training compute (FLOPs)")
+    path_reduction.set_title("A. Reduction from proportional mixing, by path")
+    path_gain.set_title("B. Two-phase gain, by path")
+    colors = list(budget_colors.values())
+    handles = [budget_handle(colors), *(Line2D([], [], color=PATH_COLORS[path]) for path in PATH_ORDER[:2])]
+    labels = [path_labels[ComputePath.TOKENS], *(path_labels[path] for path in PATH_ORDER[:2])]
+    handles += [Line2D([], [], color=NEUTRAL), budget_handle(colors, "--")]
+    labels += ["solid: to the best single-phase mixture", "dashed: to the best two-phase schedule"]
+    tuples = {tuple: HandlerTuple(ndivide=None, pad=0)}
+    panel_legend(path_reduction, handles, labels=labels, handler_map=tuples, handlelength=3.0)
+    pairs = ", ".join(str(int(count)) for count in blocks["pairs"].unique())
+    if gains is Gains.FLOORED:
+        note = "a gain below zero is drawn at zero"
+    else:
+        note = f"bars: {CONFIDENCE:.0%} paired-t intervals over {pairs} fresh pairs"
     panel_legend(
-        repetition_axis,
+        path_gain,
         [
-            Line2D([], [], color=NEUTRAL, marker="o", linestyle="none", label="positive after Holm correction"),
+            Line2D([], [], color=NEUTRAL, marker="o", linestyle="none", label=f"mean over {pairs} fresh paired seeds"),
             Line2D(
-                [], [], color=NEUTRAL, marker="o", markerfacecolor="white", linestyle="none", label="not significant"
+                [], [], color=NEUTRAL, marker="o", markerfacecolor="white", linestyle="none", label="fitted loss surface"
             ),
-            Line2D([], [], linestyle="none", label=f"{interval}; Holm over the {len(blocks)} blocks"),
+            Line2D([], [], **RING_STYLE, label=f"positive after Holm correction over the {len(blocks)} blocks"),
+            Line2D([], [], linestyle="none", label=note),
         ],
     )
-    for path in ComputePath:
-        rows = paths[paths["path"] == path]
-        compute_axis.plot(
-            rows["compute_flops"],
-            rows["gain_bpb"] * GAIN_SCALE,
-            color=PATH_COLORS[path],
-            marker="o",
-            markersize=3.5,
-            zorder=3,
-        )
-    star = confirmation.iloc[0]
-    gain = star["gain_bpb"] * GAIN_SCALE
-    compute_axis.plot(
-        [star["compute_flops"]] * 2, [star["low_bpb"] * GAIN_SCALE, star["high_bpb"] * GAIN_SCALE], color="black"
-    )
-    compute_axis.plot([star["compute_flops"]], [gain], linestyle="none", **CONFIRMATION_STYLE)
-    rungs = np.sort(paths.loc[paths["path"] == ComputePath.TOKENS, "compute_flops"].unique())
-    compute_axis.set_xscale("log")
-    compute_axis.set_xticks(rungs, [flops_label(compute) for compute in rungs])
-    compute_axis.minorticks_off()
-    compute_axis.set_xlabel("Training compute (FLOPs)")
-    compute_axis.set_title("C. Fitted gain along matched-compute paths")
+    pools = blocks.drop_duplicates("support_id").sort_values("support_order")
+    positions = {support: float(position) for position, support in enumerate(pools["support_id"])}
+    pool_reduction, pool_gain = axes["pools_reduction"], axes["pools_gain"]
+    for budget, color in budget_colors.items():
+        rows = blocks[blocks["train_tokens"] == budget].sort_values("support_order")
+        x, colors = rows["support_id"].map(positions), [color] * len(rows)
+        draw_points(pool_reduction, x, rows["reduction_bpb"], colors, [True] * len(rows))
+        draw_points(pool_gain, x, rows["drawn_gain_bpb"] * GAIN_SCALE, colors, [True] * len(rows))
+        draw_tests(pool_gain, x, rows, colors, gains)
+    longest = blocks[blocks["train_tokens"] == budgets[-1]].sort_values("support_order")
+    longest_color = budget_colors[budgets[-1]]
+    x = longest["support_id"].map(positions)
+    draw_points(pool_reduction, x, longest["two_phase_reduction_bpb"], [longest_color] * len(x), None, linestyle="--")
+    target = pools[pools["epoch_multiplier"] == TARGET_REPETITION].iloc[0]
+    for axis in (pool_reduction, pool_gain):
+        center = positions[target["support_id"]]
+        axis.axvspan(center - 0.3, center + 0.3, color=TARGET_POOL_COLOR, alpha=TARGET_POOL_ALPHA, linewidth=0, zorder=0)
+        axis.set_xticks(list(positions.values()), pools["support_label"].tolist(), fontsize=7)
+        axis.set_xlabel("Unique StarCoder tokens / training tokens, S/D")
+    pool_reduction.set_title("C. Reduction from proportional mixing, by pool")
+    pool_gain.set_title("D. Two-phase gain, by pool")
     handles = [
-        Line2D([], [], color=PATH_COLORS[path], marker="o", markersize=3.5, label=f"fitted, adding {PATH_LABELS[path]}")
-        for path in ComputePath
+        Line2D([], [], color=color, marker="o", markersize=MARKER_SIZE, label=f"D = {tokens_label(budget)} tokens")
+        for budget, color in budget_colors.items()
     ]
-    measured = f"measured on {int(star['pairs'])} fresh pairs, {CONFIDENCE:.0%} paired-t"
-    handles.append(Line2D([], [], linestyle="none", label=measured, **CONFIRMATION_STYLE))
-    panel_legend(compute_axis, handles)
-    for axis in axes:
+    handles += [
+        Line2D([], [], color=longest_color, linestyle="--", label=f"D = {tokens_label(budgets[-1])}, two-phase"),
+        Patch(
+            color=TARGET_POOL_COLOR,
+            alpha=TARGET_POOL_ALPHA,
+            linewidth=0,
+            label=f"S/D = {target['support_label']}: the runs adding tokens in A and B",
+        ),
+    ]
+    figure_legend(figure, handles, columns=3)
+    for axis in (path_reduction, pool_reduction):
+        axis.set_ylabel("BPB reduction")
+    for axis in (path_gain, pool_gain):
         axis.set_ylabel(GAIN_LABEL)
         axis.axhline(0.0, **ZERO_STYLE)
-    values = {
-        "blocks": blocks,
-        "budget_gains": budget_rows.reset_index(drop=True),
-        "repetition_gains": longest.reset_index(drop=True),
-        "fitted_gains": paths,
-        "cells": cells,
-        "confirmation": confirmation,
-    }
     return FigureData(figure, values)
 
 
+def draw_curricula(root: Path) -> FigureData:
+    """Figure 20: the reductions from proportional mixing and the two-phase gains along three matched-compute paths
+    (A, B) and across token budgets and StarCoder pools (C, D), with gains below zero drawn at zero."""
+    return draw_two_phase_gains(root, Gains.FLOORED)
+
+
+def draw_curricula_measured(root: Path) -> FigureData:
+    """Figure 29: Figure 20's panels with the two-phase gains as measured, below zero included, and their 95% paired-t
+    intervals."""
+    return draw_two_phase_gains(root, Gains.MEASURED)
+
+
 # ---------------------------------------------------------------------------------------------------------------
-# Figures 26 and 27: the switch between the phases, abrupt or ramped
+# Figures 30 and 31: the switch between the phases, abrupt or ramped
 # ---------------------------------------------------------------------------------------------------------------
 
 TRANSITION_TABLE = "starcoder_transition"
@@ -300,7 +454,7 @@ RAMP_COLUMNS = [
     "starcoder_block_sequences",
     "starcoder_stage_sequences",
 ]
-RAMP_WINDOW = (0.685, 0.915)  # the fractions of training that Figure 27 shows, around the decay at 0.8
+RAMP_WINDOW = (0.685, 0.915)  # the fractions of training that Figure 31 shows, around the decay at 0.8
 
 
 def transition_rows(transition: pd.DataFrame, name: str, columns: list[str]) -> pd.DataFrame:
@@ -386,7 +540,7 @@ def ramp_gains(transition: pd.DataFrame, designs: pd.DataFrame) -> pd.DataFrame:
 
 
 def draw_switch_smoothing(root: Path) -> FigureData:
-    """Figure 26: the change of the paired gaps around an abrupt switch (A), and the gains of linear ramps over the
+    """Figure 30: the change of the paired gaps around an abrupt switch (A), and the gains of linear ramps over the
     abrupt switch (B)."""
     transition = read_table(root, TRANSITION_TABLE)
     values = switch_values(transition)
@@ -489,7 +643,7 @@ def ramp_label(width: float) -> str:
 
 
 def draw_ramp_schedules(root: Path) -> FigureData:
-    """Figure 27: the StarCoder share of each 2,048-sequence block, as the data loader allocated it, under the abrupt
+    """Figure 31: the StarCoder share of each 2,048-sequence block, as the data loader allocated it, under the abrupt
     switch and the linear ramps, around the start of the learning-rate decay."""
     values = ramp_values(ramp_designs(root, RAMP_COLUMNS))
     schedules, training = values["schedules"], values["training"].iloc[0]

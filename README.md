@@ -9,7 +9,7 @@ This repository contains the code for **[MARINER](https://arxiv.org/abs/XXXX.XXX
 
 ![Figure 1 of the paper: proxy experiments reproduce the target's repetition, MARINER models each data bucket's saturating benefit and growing repetition harm, and its mixtures lower loss across compute scales and raise downstream accuracy.](lib/mariner/paper_figures/figure1.png)
 
-On three 39-bucket swarms, MARINER predicts mixture performance more accurately than Olmix's log-linear regression and RegMix's boosted trees. Its proposed mixtures measure within 0.005 BPB of its predictions and outperform those of more flexible baselines, without the hand-tuned epoch caps or KL penalties commonly used to regularize mixtures. At $10^{21}$ FLOPs with epochs preserved, we estimate from fitted scaling curves that MARINER's mixtures require 69–83% less final-training compute than proportional mixing to reach the same loss, and 26–38% less than Olmix (the paper's Figure 9). They also raise mean downstream accuracy at that scale from proportional mixing's 30.1% to 36.4% (Table 2).
+On three 39-bucket swarms, MARINER predicts mixture performance more accurately than Olmix's log-linear regression and RegMix's boosted trees. Its proposed mixtures measure within 0.005 BPB of its predictions and outperform those of more flexible baselines, without the hand-tuned epoch caps or KL penalties commonly used to regularize mixtures. At $10^{21}$ FLOPs with epochs preserved, we estimate from fitted scaling curves that MARINER's mixtures require 69–83% less final-training compute than proportional mixing to reach the same loss, and 26–38% less than Olmix (the paper's Figure 10). They also raise mean downstream accuracy at that scale from proportional mixing's 30.1% to 36.4% (Table 2).
 
 The runs and fits behind the paper are in the [mariner-data](https://huggingface.co/datasets/Calvin-Xu/mariner-data) dataset. The final checkpoints of the three swarms' runs are in the model repositories [mariner-swarm-qwen3-360m-1p6b](https://huggingface.co/Calvin-Xu/mariner-swarm-qwen3-360m-1p6b), [mariner-swarm-llama-160m-1p2b](https://huggingface.co/Calvin-Xu/mariner-swarm-llama-160m-1p2b), and [mariner-swarm-llama-200m-6b](https://huggingface.co/Calvin-Xu/mariner-swarm-llama-200m-6b), one folder per run, named by the run's `run_label` in the dataset.
 
@@ -55,7 +55,14 @@ mariner figures --data mariner-data --out figures
 mariner figures --data mariner-data --out figures --only fig:b6
 ```
 
-`mariner figures` redraws the paper's 27 figures, 17 from the main text and 10 from the appendix, and writes one PDF per figure to `--out`. All 27 take about 15 seconds; `--only` takes one or more labels from the table below (`--only fig:b5 fig:b6`). Figures 1 to 17 are in the paper's main text and 18 to 27 in its appendix, and each PDF is named after the paper's figure file. Each redraw plots the same data, fitted curves and comparisons as the paper's figure, every panel included, in a plain layout. The paper's figures render their text with LaTeX and arrange their panels by hand, so the redraws differ from them only in style. A redraw reads only the dataset configurations (groups of tables) that the dataset's `figures_tables.csv` lists for its figure. Fits that the dataset does not hold, such as those of Figure 1's surrogate panel, are computed with this package. [`lib/mariner/paper_figures/`](lib/mariner/paper_figures/) holds the redraws of this release's dataset revision.
+`mariner figures` redraws all 31 figures in a plain layout and writes one PDF per figure to `--out`. Figures 1–20 are in the main text and Figures 21–31 are in the appendix. Use `--only` to select one or more paper labels (for example, `--only fig:b5 fig:b6`). The [release PDFs](lib/mariner/paper_figures/) use mariner-data revision `1ee93985216e`.
+
+Two figures need an input beyond those listed in the snapshot's `figures_tables.csv`.
+
+- Figure 15B reads `starcoder_epoch_matching` from `starcoder` for the StarCoder / Paloma code sweep.
+- Figure 18 reads the same objective predictions as Figure 6 from `fits_model_predictions`. That table contains only objective-level predictions. For the three components, the redraw uses `swarm_qwen3_360m_1p6b` to reconstruct MARINER's fits and refit Olmix with the benchmark's loss and seeds. The three Olmix refits reproduced the paper's predictions on macOS arm64 with Accelerate. The arXiv physics panel uses the paper's frozen measurements, which predate four component scores recovered from the runs' final evaluations.
+
+Figures 6 and 21 draw one sample standard deviation of the ten proportional repeats on either side of equality, as their captions specify. The half-width is 0.000913 BPB on Uncheatable and 0.003772 BPB on OlmoBaseEval Easy. The snapshot manifest describes an earlier band that also pooled noise from repeated held-out mixtures.
 
 | Figure | Content | `--only` | Redraw |
 | --- | --- | --- | --- |
@@ -64,28 +71,32 @@ mariner figures --data mariner-data --out figures --only fig:b6
 | 3 | Optimal epochs across matched-compute proxies | `fig:b5` | [`b5_matched_compute_scaling.pdf`](lib/mariner/paper_figures/b5_matched_compute_scaling.pdf) |
 | 4 | Interior optima of the StarCoder sweeps | `fig:b6` | [`b6_olmix_capacity_failure.pdf`](lib/mariner/paper_figures/b6_olmix_capacity_failure.pdf) |
 | 5 | MARINER's benefit and harm terms | `fig:mariner-terms` | [`m_mariner_terms.pdf`](lib/mariner/paper_figures/m_mariner_terms.pdf) |
-| 6 | Selection regret against swarm size | `fig:r6` | [`r6_learning_curve_per_fold_ratio.pdf`](lib/mariner/paper_figures/r6_learning_curve_per_fold_ratio.pdf) |
-| 7 | Predicted and measured loss of each proposal | `fig:proposal-predictions` | [`r_proposal_predictions.pdf`](lib/mariner/paper_figures/r_proposal_predictions.pdf) |
-| 8 | Downstream accuracy against loss | `fig:accuracy` | [`r_accuracy_vs_bpb.pdf`](lib/mariner/paper_figures/r_accuracy_vs_bpb.pdf) |
-| 9 | Loss across compute scales | `fig:r1` | [`r1_scaling_curves.pdf`](lib/mariner/paper_figures/r1_scaling_curves.pdf) |
-| 10 | Loss on the optimized and the other objective | `fig:off-objective` | [`r_on_off_objective.pdf`](lib/mariner/paper_figures/r_on_off_objective.pdf) |
-| 11 | Component losses under each objective | `fig:component-tradeoffs` | [`r8_component_tradeoffs_4panel.pdf`](lib/mariner/paper_figures/r8_component_tradeoffs_4panel.pdf) |
-| 12 | Epoch caps against the optimal epochs of two bucket–task pairs | `fig:domain-repetition` | [`figure4_cap_policy.pdf`](lib/mariner/paper_figures/figure4_cap_policy.pdf) |
-| 13 | Each bucket's epochs in the proposed mixtures | `fig:mixture-epochs` | [`r_mixture_epochs.pdf`](lib/mariner/paper_figures/r_mixture_epochs.pdf) |
-| 14 | Mixture transfer across proxy settings | `fig:r3` | [`r3_transfer_main.pdf`](lib/mariner/paper_figures/r3_transfer_main.pdf) |
-| 15 | Prediction accuracy against signal-to-noise ratio | `fig:r7` | [`r7_r2_vs_snr.pdf`](lib/mariner/paper_figures/r7_r2_vs_snr.pdf) |
-| 16 | Predictions on the 30 lowest-loss held-out mixtures | `fig:analysis-floor` | [`r_analysis_frontier.pdf`](lib/mariner/paper_figures/r_analysis_frontier.pdf) |
-| 17 | Prediction residuals against distance from the swarm | `fig:analysis-extrapolation` | [`r_extrapolation_residuals.pdf`](lib/mariner/paper_figures/r_extrapolation_residuals.pdf) |
-| 18 | Selection regret of MARINER's ablations | `fig:a-learning-ablations` | [`a_learning_curve_ablations.pdf`](lib/mariner/paper_figures/a_learning_curve_ablations.pdf) |
-| 19 | Selection regret and rank correlation of the baselines | `fig:a-learning-baselines` | [`a_learning_curve_baselines.pdf`](lib/mariner/paper_figures/a_learning_curve_baselines.pdf) |
-| 20 | Loss between MARINER's and each baseline's proposal | `fig:a-comparator-paths` | [`a_comparator_paths_full.pdf`](lib/mariner/paper_figures/a_comparator_paths_full.pdf) |
-| 21 | Loss minimum by degree of downsampling | `fig:b5a` | [`b5_downsampling_fixed_budget.pdf`](lib/mariner/paper_figures/b5_downsampling_fixed_budget.pdf) |
-| 22 | Loss minimum by token budget | `fig:a-downsampling` | [`a_replay_burden_ladder.pdf`](lib/mariner/paper_figures/a_replay_burden_ladder.pdf) |
-| 23 | Task losses after removing one bucket | `fig:a-deletion` | [`a_deletion_matrix_full.pdf`](lib/mariner/paper_figures/a_deletion_matrix_full.pdf) |
-| 24 | The swarm's sampled epochs and the proposals' epochs | `fig:a-support` | [`a_swarm_support.pdf`](lib/mariner/paper_figures/a_swarm_support.pdf) |
-| 25 | Two-phase gains in the Nemotron-CC/StarCoder sweeps | `fig:a-curricula-sweeps` | [`a_curricula_sweeps.pdf`](lib/mariner/paper_figures/a_curricula_sweeps.pdf) |
-| 26 | Losses after an abrupt or smoothed switch | `fig:a-switch-smoothing` | [`a_switch_smoothing.pdf`](lib/mariner/paper_figures/a_switch_smoothing.pdf) |
-| 27 | StarCoder's share per block under the smoothed schedules | `fig:a-ramp-schedules` | [`a_ramp_schedules.pdf`](lib/mariner/paper_figures/a_ramp_schedules.pdf) |
+| 6 | Out-of-fold and held-out predictions, with a zoom on mixtures below the best swarm run | `fig:fit-quality` | [`r_fit_quality.pdf`](lib/mariner/paper_figures/r_fit_quality.pdf) |
+| 7 | Selection regret against swarm size | `fig:r6` | [`r6_learning_curve_per_fold_ratio.pdf`](lib/mariner/paper_figures/r6_learning_curve_per_fold_ratio.pdf) |
+| 8 | Predicted and measured loss of each proposal | `fig:proposal-predictions` | [`r_proposal_predictions.pdf`](lib/mariner/paper_figures/r_proposal_predictions.pdf) |
+| 9 | Each bucket's epochs in the proposed mixtures | `fig:mixture-epochs` | [`r_mixture_epochs.pdf`](lib/mariner/paper_figures/r_mixture_epochs.pdf) |
+| 10 | Loss across compute scales | `fig:r1` | [`r1_scaling_curves.pdf`](lib/mariner/paper_figures/r1_scaling_curves.pdf) |
+| 11 | Downstream accuracy against loss | `fig:accuracy` | [`r_accuracy_vs_bpb.pdf`](lib/mariner/paper_figures/r_accuracy_vs_bpb.pdf) |
+| 12 | Loss on the optimized and the other objective | `fig:off-objective` | [`r_on_off_objective.pdf`](lib/mariner/paper_figures/r_on_off_objective.pdf) |
+| 13 | Code and math loss across compute scales in the 67B run's recipe | `fig:large-scale-target` | [`r_large_scale_target.pdf`](lib/mariner/paper_figures/r_large_scale_target.pdf) |
+| 14 | Component losses under each objective | `fig:component-tradeoffs` | [`r8_component_tradeoffs_4panel.pdf`](lib/mariner/paper_figures/r8_component_tradeoffs_4panel.pdf) |
+| 15 | Proxy and target excess loss for two bucket–task pairs and near-optimal epochs for five | `fig:domain-repetition` | [`figure4_cap_policy.pdf`](lib/mariner/paper_figures/figure4_cap_policy.pdf) |
+| 16 | Mixture transfer across proxy settings | `fig:r3` | [`r3_transfer_main.pdf`](lib/mariner/paper_figures/r3_transfer_main.pdf) |
+| 17 | Prediction accuracy against signal-to-noise ratio | `fig:r7` | [`r7_r2_vs_snr.pdf`](lib/mariner/paper_figures/r7_r2_vs_snr.pdf) |
+| 18 | MARINER and Olmix predictions on the 30 best frozen mixtures per objective or task, with below-swarm context | `fig:analysis-floor` | [`r_analysis_frontier.pdf`](lib/mariner/paper_figures/r_analysis_frontier.pdf) |
+| 19 | Prediction residuals against distance from the swarm | `fig:analysis-extrapolation` | [`r_extrapolation_residuals.pdf`](lib/mariner/paper_figures/r_extrapolation_residuals.pdf) |
+| 20 | Two-phase gains along matched-compute paths and across StarCoder repetition | `fig:curricula` | [`r_curricula.pdf`](lib/mariner/paper_figures/r_curricula.pdf) |
+| 21 | In-sample and out-of-fold predictions on the same swarm runs | `fig:a-fit-insample` | [`a_fit_quality_insample.pdf`](lib/mariner/paper_figures/a_fit_quality_insample.pdf) |
+| 22 | Selection regret of MARINER's ablations | `fig:a-learning-ablations` | [`a_learning_curve_ablations.pdf`](lib/mariner/paper_figures/a_learning_curve_ablations.pdf) |
+| 23 | Selection regret and rank correlation for MARINER, six baselines and Sedova et al.’s per-bucket law | `fig:a-learning-baselines` | [`a_learning_curve_baselines.pdf`](lib/mariner/paper_figures/a_learning_curve_baselines.pdf) |
+| 24 | Loss between MARINER's and each baseline's proposal | `fig:a-comparator-paths` | [`a_comparator_paths_full.pdf`](lib/mariner/paper_figures/a_comparator_paths_full.pdf) |
+| 25 | Loss minimum by degree of downsampling | `fig:b5a` | [`b5_downsampling_fixed_budget.pdf`](lib/mariner/paper_figures/b5_downsampling_fixed_budget.pdf) |
+| 26 | Loss minimum by token budget | `fig:a-downsampling` | [`a_replay_burden_ladder.pdf`](lib/mariner/paper_figures/a_replay_burden_ladder.pdf) |
+| 27 | Task losses after removing one bucket | `fig:a-deletion` | [`a_deletion_matrix_full.pdf`](lib/mariner/paper_figures/a_deletion_matrix_full.pdf) |
+| 28 | The swarm's sampled epochs and the proposals' epochs | `fig:a-support` | [`a_swarm_support.pdf`](lib/mariner/paper_figures/a_swarm_support.pdf) |
+| 29 | Measured two-phase gains, below zero included, with their intervals | `fig:a-curricula-sweeps` | [`a_curricula_measured.pdf`](lib/mariner/paper_figures/a_curricula_measured.pdf) |
+| 30 | Losses after an abrupt or smoothed switch | `fig:a-switch-smoothing` | [`a_switch_smoothing.pdf`](lib/mariner/paper_figures/a_switch_smoothing.pdf) |
+| 31 | StarCoder's share per block under the smoothed schedules | `fig:a-ramp-schedules` | [`a_ramp_schedules.pdf`](lib/mariner/paper_figures/a_ramp_schedules.pdf) |
 
 ## Reproducing the main table
 
@@ -156,7 +167,7 @@ uv run --package marin-mariner --extra olmix --extra figures --group test pytest
   -m data_integration -n auto --mariner-data mariner-data --session-timeout=3600
 ```
 
-The second command compares refits of all three swarms and of the Olmix laws with the released tables (the Olmix refits run only on macOS arm64 with numpy and scipy on Accelerate and skip elsewhere), and draws each figure from only the configurations that `figures_tables.csv` lists for it, checking each against a number or claim that the paper states. It takes about 10 minutes.
+The second command compares refits of all three swarms and of the Olmix laws with the released tables (the full Olmix proposal refits run on macOS arm64 with numpy and scipy on Accelerate and skip elsewhere), and draws each figure from its documented inputs, checking its plotted values against the paper. It takes about 10 minutes.
 
 ## Research code
 

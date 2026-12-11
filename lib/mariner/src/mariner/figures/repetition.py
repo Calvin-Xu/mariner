@@ -1,7 +1,7 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's downsampling figures (Appendix B.3): Figures 21 (``fig:b5a``) and 22
+"""Redraws of the paper's downsampling figures (Appendix B.3): Figures 25 (``fig:b5a``) and 26
 (``fig:a-downsampling``).
 
 The atlas's dense replay sweeps vary the StarCoder share p of a 210M-parameter model's Nemotron-CC/StarCoder mixture
@@ -9,8 +9,8 @@ at four token budgets D, with StarCoder drawn from its full pool or from one of 
 repeat StarCoder 1/8 to 4 times as often as the target run does at the same share, its repetition relative to the
 target's. The two-phase sweeps of ``starcoder_curricula`` train the same 28 pairs of budget and pool and name each
 pool's repetition (``epoch_multiplier``), so a sweep takes its pool from the ``starcoder_curricula`` row with its
-token budget and pool size. Figure 21 groups the 28 sweeps by budget and Figure 22 by repetition. Both star each
-sweep's observed grid minimum, and Figure 22 gives StarCoder's epochs there.
+token budget and pool size. Figure 25 groups the 28 sweeps by budget and Figure 26 by repetition. Both star each
+sweep's observed grid minimum, and Figure 26 gives StarCoder's epochs there.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ SUPPORT_KEYS = ["materialized_tokens", "starcoder_realized_support_tokens"]
 SUPPORT_COLUMNS = ["support_id", "support_order", "epoch_multiplier"]
 FULL_POOL_COLOR = "#8A9099"
 MINIMUM_STYLE = {"marker": "*", "markersize": 9, "markeredgecolor": NEUTRAL, "markeredgewidth": 0.6, "linestyle": "none"}
-PANELS_PER_ROW = 3  # Figure 22's six panels sit in two rows
+PANELS_PER_ROW = 3  # Figure 26's six panels sit in two rows
 
 
 @dataclasses.dataclass(frozen=True)
@@ -168,7 +168,7 @@ def draw_sweep(axis: Axes, replay: ReplaySweep, color: tuple[float, ...] | str) 
 
 
 def draw_downsampling_by_budget(root: Path) -> FigureData:
-    """Figure 21: the replay sweeps of each token budget, one curve per StarCoder pool, with their grid minima."""
+    """Figure 25: the replay sweeps of each token budget, one curve per StarCoder pool, with their grid minima."""
     sweeps = replay_sweeps(root)
     budgets = sorted({replay.sweep.train_tokens for replay in sweeps})
     pools = {replay.support_id: replay for replay in sorted(sweeps, key=lambda replay: replay.support_order)}
@@ -200,7 +200,7 @@ def draw_downsampling_by_budget(root: Path) -> FigureData:
 
 
 def draw_downsampling_by_repetition(root: Path) -> FigureData:
-    """Figure 22: the replay sweeps of each StarCoder subset across token budgets, with their grid minima and the
+    """Figure 26: the replay sweeps of each StarCoder subset across token budgets, with their grid minima and the
     StarCoder epochs there; top axes give StarCoder's epochs at each share."""
     sweeps = [replay for replay in replay_sweeps(root) if not replay.full_pool]
     subsets = sorted({(replay.support_order, replay.support_id) for replay in sweeps})

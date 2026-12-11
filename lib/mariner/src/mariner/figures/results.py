@@ -1,24 +1,26 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures on the proposed mixtures at larger compute: Figures 8 to 11.
+"""Redraws of the paper's figures on the proposed mixtures at larger compute: Figures 10 to 14.
 
-- ``fig:accuracy`` (Figure 8): each mixture's mean OlmoBaseEval Easy accuracy against its mean BPB at 1e21 FLOPs, by
+- ``fig:accuracy`` (Figure 11): each mixture's mean OlmoBaseEval Easy accuracy against its mean BPB at 1e21 FLOPs, by
   task group, from ``mariner.figures.pipeline.accuracy_values``; a line joins the mixtures in order of BPB.
-- ``fig:r1`` (Figure 9): each mixture's loss across the compute ladder on both objectives, its fitted power law, and
+- ``fig:r1`` (Figure 10): each mixture's loss across the compute ladder on both objectives, its fitted power law, and
   the compute at which Olmix's and proportional mixing's laws reach MARINER's loss, from
   ``mariner.figures.pipeline.scaling_values``.
-- ``fig:off-objective`` (Figure 10): proportional mixing, and Olmix's and MARINER's mixtures on the objective each was
+- ``fig:off-objective`` (Figure 12): proportional mixing, and Olmix's and MARINER's mixtures on the objective each was
   proposed for and on the other, each with its fitted law.
-- ``fig:component-tradeoffs`` (Figure 11): each component's change of BPB from proportional mixing at 3e18 FLOPs,
+- ``fig:large-scale-target`` (Figure 13): the three smaller models in the 67B run's recipe, their two scaling laws
+  with a shared floor, and the optimized mixture's measured 67B checkpoint.
+- ``fig:component-tradeoffs`` (Figure 14): each component's change of BPB from proportional mixing at 3e18 FLOPs,
   for MARINER's and Olmix's mixtures proposed for each objective and for a subset of its components.
 
-Figures 9 and 10 read the ``ladder`` table alone. Its 3e18 rung holds the main swarm's ten proportional repeats, the
+Figures 10 and 12 read the ``ladder`` table alone. Its 3e18 rung holds the main swarm's ten proportional repeats, the
 June proportional run (``proportional_3e18-ebc4aa``, ``mariner.data.june_run``) and the validation launches' runs of
 the other mixtures, so that the figures' 3e18 proportional point averages eleven runs; the dataset's index names the
 swarm and the validation launches beside the ladder as those runs' sources.
 
-Figure 11 measures each change from proportional mixing's mean at 3e18 FLOPs, as the paper's figure does: on
+Figure 14 measures each change from proportional mixing's mean at 3e18 FLOPs, as the paper's figure does: on
 Uncheatable over the ladder's eleven proportional runs there, the ten repeats and the June run, which Table 2 averages
 (``mariner.tables``); on OlmoBaseEval Easy over the ten repeats alone, ``fits_reliability``'s proportional means.
 """
@@ -85,7 +87,7 @@ JOIN_WIDTH = 0.8  # the lines that join a panel's points
 OBJECTIVE_OUTCOMES = tuple(f"{OUTCOME_PREFIX}{objective}" for objective in OBJECTIVES)  # the objectives' columns
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 8: accuracy against BPB at 1e21 FLOPs by task group
+# Figure 11: accuracy against BPB at 1e21 FLOPs by task group
 # ---------------------------------------------------------------------------------------------------------------
 
 # Every panel spans 15 points of accuracy and 0.2 BPB, as the paper's do (its caption: "Axes span 15 points and 0.2
@@ -124,7 +126,7 @@ def mixture_handles() -> list[Line2D]:
 
 
 def draw_accuracy_vs_bpb(root: Path) -> FigureData:
-    """Figure 8: each mixture's mean accuracy against its mean BPB at 1e21 FLOPs, one panel per task group."""
+    """Figure 11: each mixture's mean accuracy against its mean BPB at 1e21 FLOPs, one panel per task group."""
     values = accuracy_values(root)
     accuracy = values["accuracy"]
     groups = [ALL_TASKS, *(name for name, _ in ACCURACY_GROUPS)]
@@ -160,7 +162,7 @@ def draw_accuracy_vs_bpb(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 9: loss across compute scales on both objectives, with MARINER's compute multiples
+# Figure 10: loss across compute scales on both objectives, with MARINER's compute multiples
 # ---------------------------------------------------------------------------------------------------------------
 
 SCALING_SERIES = ("points", "laws", "law_curves", "multiples")  # the series of scaling_values, per objective
@@ -171,7 +173,7 @@ def method_handles(methods: tuple[Method, ...]) -> list[Line2D]:
 
 
 def draw_scaling_curves(root: Path) -> FigureData:
-    """Figure 9: each mixture's loss across compute scales on each objective, with MARINER's compute multiples."""
+    """Figure 10: each mixture's loss across compute scales on each objective, with MARINER's compute multiples."""
     figure, axes = panels(len(OBJECTIVES), legend_height=0.6)
     drawn = {}
     for axis, objective in zip(axes, OBJECTIVES, strict=True):
@@ -202,7 +204,84 @@ def draw_scaling_curves(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 10: each method's mixtures on the objective they were proposed for and on the other
+# Figure 13: scaling in the 67B run's recipe
+# ---------------------------------------------------------------------------------------------------------------
+
+LARGE_SCALE_ARMS = {
+    "optimized": ("Optimized mixture", METHOD_COLORS[Method.MARINER]),
+    "proportional": ("Proportional", METHOD_COLORS[Method.PROPORTIONAL]),
+}
+PRODUCTION_MODEL = "run_67b"
+
+
+def draw_large_scale_target(root: Path) -> FigureData:
+    """Figure 13. HumanEval and GSM8K mean BPB against compute, with equal-loss compute multiples."""
+    points = read_table(root, "large_scale").sort_values("compute_flops")
+    anchors = points[points["model"] != PRODUCTION_MODEL]
+    target = points[points["model"] == PRODUCTION_MODEL].iloc[0]
+    optimized = points[points["arm"] == "optimized"]
+    reach = optimized["proportional_compute_to_match"].max() * 1.12
+    figure, (axis,) = panels(1, legend_width=1.4, legend_height=0.65)
+    curves = []
+    for arm, (label, color) in LARGE_SCALE_ARMS.items():
+        rows = anchors[anchors["arm"] == arm]
+        ((e, a, alpha),) = rows[["law_e", "law_a", "law_alpha"]].drop_duplicates().to_numpy()
+        smallest, largest = rows["compute_flops"].min(), rows["compute_flops"].max()
+        for extrapolated, compute in (
+            (False, np.geomspace(smallest, largest, LAW_POINTS)),
+            (True, np.geomspace(largest, reach, LAW_POINTS)),
+        ):
+            loss = e + a * compute**-alpha
+            curves.append(
+                pd.DataFrame({"arm": arm, "compute_flops": compute, "bpb": loss, "extrapolated": extrapolated})
+            )
+            axis.plot(compute, loss, color=color, linestyle=":" if extrapolated else "-")
+        axis.plot(rows["compute_flops"], rows["target_bpb"], "o", color=color, label=label, zorder=4)
+    axis.plot(
+        target["compute_flops"],
+        target["target_bpb"],
+        "*",
+        color=LARGE_SCALE_ARMS["optimized"][1],
+        markeredgecolor=NEUTRAL,
+        markeredgewidth=0.6,
+        markersize=10,
+        label="67B checkpoint",
+        zorder=5,
+    )
+    for point in optimized.itertuples():
+        axis.plot(
+            [point.compute_flops, point.proportional_compute_to_match],
+            [point.target_bpb] * 2,
+            color=NEUTRAL,
+            linewidth=0.9,
+        )
+        axis.annotate(
+            f"{point.multiplier:.1f}\N{MULTIPLICATION SIGN}",
+            (point.compute_flops, point.target_bpb),
+            xytext=(-2, -6),
+            textcoords="offset points",
+            ha="right",
+            va="top",
+            fontsize=7.5,
+        )
+    axis.set(xscale="log", yscale="log", xlabel="Training compute (FLOPs)", ylabel="Code and math BPB")
+    axis.set_xlim(anchors["compute_flops"].min() / 2.5, reach * 1.05)
+    axis.set_yticks([0.25, 0.30, 0.40, 0.50, 0.60], ["0.25", "0.30", "0.40", "0.50", "0.60"])
+    axis.yaxis.set_minor_locator(NullLocator())
+    axis.set_ylim(0.225, 0.64)
+    handles, _ = axis.get_legend_handles_labels()
+    handles.extend(
+        [
+            Line2D([], [], color=NEUTRAL, linestyle=":", label="law beyond the anchors"),
+            Line2D([], [], color=NEUTRAL, linewidth=0.9, label="proportional compute at equal loss"),
+        ]
+    )
+    figure_legend(figure, handles, columns=2)
+    return FigureData(figure, {"points": points, "law_curves": pd.concat(curves, ignore_index=True)})
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Figure 12: each method's mixtures on the objective they were proposed for and on the other
 # ---------------------------------------------------------------------------------------------------------------
 
 ON_OFF_METHODS = (Method.PROPORTIONAL, Method.OLMIX, Method.MARINER)
@@ -239,7 +318,7 @@ def on_off_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_on_off_objective(root: Path) -> FigureData:
-    """Figure 10: each method's mixtures on and off the objective of their proposal, on each objective."""
+    """Figure 12: each method's mixtures on and off the objective of their proposal, on each objective."""
     values = on_off_values(root)
     tracks, curves = values["tracks"], values["law_curves"]
     figure, axes = panels(len(OBJECTIVES), legend_height=0.6)
@@ -270,7 +349,7 @@ def draw_on_off_objective(root: Path) -> FigureData:
         axis.set_yscale("log")
         axis.set_xticks(COMPUTE_SCALES, [compute_label(compute) for compute in COMPUTE_SCALES])
         axis.xaxis.set_minor_locator(NullLocator())
-        # The loss spans less than a decade, so the log axis labels its in-between ticks too, as Figure 9's does.
+        # The loss spans less than a decade, so the log axis labels its in-between ticks too, as Figure 10's does.
         for ticks in (axis.yaxis.set_major_formatter, axis.yaxis.set_minor_formatter):
             ticks(FormatStrFormatter("%.1f"))
         axis.set_xlabel("Training compute (FLOPs)")
@@ -286,7 +365,7 @@ def draw_on_off_objective(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 11: each component's change from proportional mixing at 3e18 FLOPs
+# Figure 14: each component's change from proportional mixing at 3e18 FLOPs
 # ---------------------------------------------------------------------------------------------------------------
 
 # Uncheatable's rows in the paper's order: code, science, then the three corpora of general English text that its
@@ -316,7 +395,7 @@ OPTIMIZED_COLOR = "#D6E6F5"
 
 
 class TradeoffPanel(NamedTuple):
-    """A panel of Figure 11: the objective it measures, the objective its mixtures were proposed for, each method's
+    """A panel of Figure 14: the objective it measures, the objective its mixtures were proposed for, each method's
     mixture, and its optimized rows, which it shades."""
 
     objective: str
@@ -507,7 +586,7 @@ def decade_label(value: float, _position: int) -> str:
 
 
 def draw_tradeoff_panel(axis: Axes, bars: pd.DataFrame, title: str) -> None:
-    """One panel of Figure 11: each row's bars, MARINER's filled and Olmix's outlined, its optimized rows shaded."""
+    """One panel of Figure 14: each row's bars, MARINER's filled and Olmix's outlined, its optimized rows shaded."""
     items = list(dict.fromkeys(bars["item"]))
     labels = bars.drop_duplicates("item").set_index("item").loc[items]
     positions = np.arange(len(items), dtype=float)
@@ -536,7 +615,7 @@ def draw_tradeoff_panel(axis: Axes, bars: pd.DataFrame, title: str) -> None:
 
 
 def draw_component_tradeoffs(root: Path) -> FigureData:
-    """Figure 11: each row's change from proportional mixing at 3e18 FLOPs, for the mixtures proposed for each
+    """Figure 14: each row's change from proportional mixing at 3e18 FLOPs, for the mixtures proposed for each
     objective and for a subset of its components."""
     values = tradeoff_values(root)
     bars = values["bars"]

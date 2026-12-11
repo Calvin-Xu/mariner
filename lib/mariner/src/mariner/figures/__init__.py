@@ -24,6 +24,7 @@ from mariner.figures import (
     analysis,
     baselines,
     epochs,
+    fit_quality,
     heldout,
     pipeline,
     repetition,
@@ -41,8 +42,7 @@ logger = logging.getLogger(__name__)
 class FigureSpec:
     """A redraw: the paper's figure label, the PDF's file stem, and how to draw it from a snapshot.
 
-    A redraw reads only the configs that its row of the snapshot's ``figures_tables.csv`` names; the tests draw each
-    figure from a snapshot that holds nothing else.
+    The tests draw each figure from a view of the snapshot restricted to its documented input configurations.
     """
 
     label: str
@@ -62,18 +62,22 @@ FIGURES: dict[str, FigureSpec] = {
         FigureSpec("fig:b5", "b5_matched_compute_scaling", epochs.draw_matched_compute_scaling),
         FigureSpec("fig:b6", "b6_olmix_capacity_failure", surrogate.draw_olmix_capacity_failure),
         FigureSpec("fig:mariner-terms", "m_mariner_terms", surrogate.draw_mariner_terms),
+        FigureSpec("fig:fit-quality", "r_fit_quality", fit_quality.draw_fit_quality),
         FigureSpec("fig:r6", "r6_learning_curve_per_fold_ratio", surrogate.draw_learning_curves),
         FigureSpec("fig:proposal-predictions", "r_proposal_predictions", surrogate.draw_proposal_predictions),
-        FigureSpec("fig:accuracy", "r_accuracy_vs_bpb", results.draw_accuracy_vs_bpb),
+        FigureSpec("fig:mixture-epochs", "r_mixture_epochs", analysis.draw_mixture_epochs),
         FigureSpec("fig:r1", "r1_scaling_curves", results.draw_scaling_curves),
+        FigureSpec("fig:accuracy", "r_accuracy_vs_bpb", results.draw_accuracy_vs_bpb),
         FigureSpec("fig:off-objective", "r_on_off_objective", results.draw_on_off_objective),
+        FigureSpec("fig:large-scale-target", "r_large_scale_target", results.draw_large_scale_target),
         FigureSpec("fig:component-tradeoffs", "r8_component_tradeoffs_4panel", results.draw_component_tradeoffs),
         FigureSpec("fig:domain-repetition", "figure4_cap_policy", analysis.draw_domain_repetition),
-        FigureSpec("fig:mixture-epochs", "r_mixture_epochs", analysis.draw_mixture_epochs),
         FigureSpec("fig:r3", "r3_transfer_main", heldout.draw_scale_transfer),
         FigureSpec("fig:r7", "r7_r2_vs_snr", analysis.draw_r2_vs_snr),
         FigureSpec("fig:analysis-floor", "r_analysis_frontier", heldout.draw_frontier),
         FigureSpec("fig:analysis-extrapolation", "r_extrapolation_residuals", heldout.draw_extrapolation_residuals),
+        FigureSpec("fig:curricula", "r_curricula", schedules.draw_curricula),
+        FigureSpec("fig:a-fit-insample", "a_fit_quality_insample", fit_quality.draw_fit_insample),
         FigureSpec("fig:a-learning-ablations", "a_learning_curve_ablations", baselines.draw_learning_ablations),
         FigureSpec("fig:a-learning-baselines", "a_learning_curve_baselines", baselines.draw_learning_baselines),
         FigureSpec("fig:a-comparator-paths", "a_comparator_paths_full", baselines.draw_comparator_paths),
@@ -81,7 +85,7 @@ FIGURES: dict[str, FigureSpec] = {
         FigureSpec("fig:a-downsampling", "a_replay_burden_ladder", repetition.draw_downsampling_by_repetition),
         FigureSpec("fig:a-deletion", "a_deletion_matrix_full", swarm.draw_deletion_matrix),
         FigureSpec("fig:a-support", "a_swarm_support", swarm.draw_swarm_support),
-        FigureSpec("fig:a-curricula-sweeps", "a_curricula_sweeps", schedules.draw_curricula_sweeps),
+        FigureSpec("fig:a-curricula-sweeps", "a_curricula_measured", schedules.draw_curricula_measured),
         FigureSpec("fig:a-switch-smoothing", "a_switch_smoothing", schedules.draw_switch_smoothing),
         FigureSpec("fig:a-ramp-schedules", "a_ramp_schedules", schedules.draw_ramp_schedules),
     )

@@ -1,20 +1,15 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's analysis figures: Figures 12, 13 and 15.
+"""Redraws of the paper's analysis figures: Figures 9, 15 and 17.
 
-- ``fig:domain-repetition`` (Figure 12): two sweeps of one domain against unrepeated web text under simulated
-  epoching, Dolmino FLAN scored on SciQ and FineMath-3+ scored on GSM8K. Each panel draws the matched proxy's and the
-  target's loss against the domain's share, Olmix's law fitted to the proxy, and the share Olmix selects under each
-  epoch cap on the domain's materialized epochs at the target.
-- ``fig:mixture-epochs`` (Figure 13): the epochs of each bucket in MARINER's and Olmix's mixtures for both
+- ``fig:domain-repetition`` (Figure 15): the matched proxy's and target's excess loss on FLAN/SciQ and
+  FineMath/GSM8K, and the matched-proxy epoch ranges within 1% of the minimum for five bucket-task pairs.
+- ``fig:mixture-epochs`` (Figure 9): the epochs of each bucket in MARINER's and Olmix's mixtures for both
   objectives, Olmix's deployed mixtures and its proposals without a cap or KL penalty.
-- ``fig:r7`` (Figure 15): each surrogate's cross-validated R^2 against the task's signal-to-noise ratio, with the
+- ``fig:r7`` (Figure 17): each surrogate's cross-validated R^2 against the task's signal-to-noise ratio, with the
   noise ceiling 1 - 1/SNR^2 that run noise sets.
 
-The paper fitted Olmix to the domain sweeps with its fitter's default Huber delta, 0.02, where the swarms' procedure
-uses 0.01 (``mariner.olmix.HUBER_DELTA``); with 0.02, ``fit_log_linear`` reproduces the dataset's
-``domain_sweeps_olmix_fits`` to 7e-8 BPB.
 """
 
 from __future__ import annotations
@@ -65,54 +60,39 @@ from mariner.figures.layout import (
     source_rows,
     text_color,
 )
-from mariner.figures.starcoder import ARM_COLORS, Arm, parameters_label, tokens_label
+from mariner.figures.starcoder import epoch_matching
 from mariner.methods import METHOD_LABELS, Method
-from mariner.olmix import LogLinearLaw, fit_log_linear
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 12: epoch caps against two domains' optimal repetition
+# Figure 15: the optimal epochs of five bucket-task pairs
 # ---------------------------------------------------------------------------------------------------------------
 
 
 class DomainSweep(NamedTuple):
-    """A sweep of Figure 12: its ``domain`` and ``evaluation`` in ``domain_sweeps``, and its panel's title."""
+    """A sweep of Figure 15: its ``domain`` and ``evaluation`` in ``domain_sweeps``, and its panel's title."""
 
     domain: str
     evaluation: str
     title: str
 
 
-FLAN = DomainSweep("instruction", "sciq_bpb", "Dolmino FLAN, scored on SciQ")
-FINEMATH = DomainSweep("finemath", "gsm8k_bpb", "FineMath-3+, scored on GSM8K")
-DOMAIN_SWEEPS = (FLAN, FINEMATH)
-EPOCH_CAPS = (4.0, 8.0, 12.0)  # the caps Figure 12 marks, on the domain's materialized epochs at the target
-DOMAIN_SWEEP_HUBER_DELTA = 0.02
-PROXY, TARGET = "proxy", "target"  # domain_sweeps' scales
-FIT_POINTS = 401
-CAP_COLOR = "#8A9099"
-SCALE_COLUMNS = {"parameters": "model_total_parameters", "tokens": "train_tokens"}
-# The styles of Figure 12's series, shared by its panels and its legend.
+FLAN = DomainSweep("instruction", "sciq_bpb", "Dolmino FLAN / SciQ")
+FINEMATH = DomainSweep("finemath", "gsm8k_bpb", "FineMath-3+ / GSM8K")
+STARCODER = DomainSweep("starcoder", "programming_languages_bpb", "StarCoder / Paloma code")
+DOMAIN_SWEEPS = (
+    FLAN,
+    DomainSweep("rcqa", "sciq_bpb", "Dolmino Wikipedia QA / SciQ"),
+    DomainSweep("arxiv", "uncheatable/arxiv_computer_science", "arXiv papers / arXiv CS"),
+    STARCODER,
+    FINEMATH,
+)
+PAIRED_COLORS = {FLAN: "#0072B2", FINEMATH: "#D55E00"}
+PROXY, TARGET = "proxy", "target"
 CURVE_STYLES = {
-    PROXY: {"color": ARM_COLORS[Arm.MATCHED], "marker": "o"},
-    TARGET: {"color": ARM_COLORS[Arm.TARGET], "marker": "s", "markerfacecolor": "white", "linestyle": "--"},
+    PROXY: {"marker": "o", "linestyle": "-"},
+    TARGET: {"marker": "s", "markerfacecolor": "white", "linestyle": "--"},
 }
-FIT_STYLE = {"color": METHOD_COLORS[Method.OLMIX], "linestyle": ":", "linewidth": 1.6}
-MINIMUM_STYLE = {
-    "color": METHOD_COLORS[Method.OLMIX],
-    "marker": "D",
-    "markerfacecolor": "none",
-    "markersize": 7.0,
-    "markeredgewidth": 1.2,
-    "linestyle": "none",
-}
-SELECTION_STYLE = {
-    "color": METHOD_COLORS[Method.OLMIX],
-    "marker": "D",
-    "markeredgecolor": "white",
-    "markersize": 5.0,
-    "linestyle": "none",
-}
-CAP_STYLE = {"color": CAP_COLOR, "linestyle": "--", "linewidth": 0.8}
+NEAR_MINIMUM = 0.01
 
 
 def sweep_rows(sweeps: pd.DataFrame, sweep: DomainSweep, scale: str) -> pd.DataFrame:
@@ -143,152 +123,98 @@ def matched_proxy(sweeps: pd.DataFrame, sweep: DomainSweep) -> pd.DataFrame:
     return sweep_curve(matched)
 
 
-def sweep_olmix_law(proxy: pd.DataFrame) -> LogLinearLaw:
-    """Olmix's law of a proxy curve over the mixture (domain share p, web share 1 - p), fitted as the paper's were."""
-    shares = proxy["share"].to_numpy(float)
-    weights = np.column_stack([shares, 1.0 - shares])
-    return fit_log_linear(weights, proxy["bpb"].to_numpy(float), delta=DOMAIN_SWEEP_HUBER_DELTA)
+def near_minimum_epochs(curve: pd.DataFrame) -> tuple[float, float, float]:
+    """The contiguous 1% interval around the lowest measured point, interpolating between adjacent measurements."""
+    epochs, loss = curve["epochs"].to_numpy(), curve["bpb"].to_numpy()
+    best = int(np.argmin(loss))
+    limit = (1 + NEAR_MINIMUM) * loss[best]
 
+    def edge(step: int) -> float:
+        i = best
+        while 0 <= i + step < len(loss):
+            j = i + step
+            if loss[j] > limit:
+                return float(np.interp(limit, [loss[i], loss[j]], [epochs[i], epochs[j]]))
+            i = j
+        return float(epochs[i])
 
-def law_bpb(law: LogLinearLaw, shares: np.ndarray) -> np.ndarray:
-    return law.predict(np.column_stack([shares, 1.0 - shares]))
-
-
-def lowest_share(law: LogLinearLaw, upper: float) -> float:
-    """The share in [0, ``upper``] at which ``law`` predicts the least loss.
-
-    The law's exponent is linear in the share, so it is monotone there and an end of the interval is lowest.
-    """
-    ends = np.array([0.0, upper])
-    return float(ends[int(np.argmin(law_bpb(law, ends)))])
-
-
-def unique_value(rows: pd.DataFrame, column: str, what: str) -> float:
-    values = rows[column].unique()
-    if len(values) != 1:
-        raise ValueError(f"the {what} runs hold {len(values)} values of {column}, not one")
-    return float(values[0])
+    return edge(-1), float(epochs[best]), edge(1)
 
 
 def domain_repetition_values(root: Path) -> dict[str, pd.DataFrame]:
-    """Each sweep's matched proxy and target, Olmix's law of the proxy, its minimum and its selection under each cap.
-
-    Under a cap of K epochs the feasible shares run from 0 to K over the target's epochs per unit of share.
-    """
+    """The measured curves, and each matched proxy's near-minimum epoch interval."""
     sweeps = read_table(root, "domain_sweeps")
-    columns = ["domain", "evaluation", "scale", "domain_weight", "domain_epochs", "bpb", "subset_seed"]
-    require_columns(sweeps, [*columns, "epochs_per_unit_weight", *SCALE_COLUMNS.values()], "domain_sweeps")
-    series: dict[str, list[pd.DataFrame]] = {name: [] for name in (PROXY, TARGET, "fit_curves")}
-    fits, minima, selections, scales = [], [], [], []
+    proxies = {sweep: matched_proxy(sweeps, sweep) for sweep in DOMAIN_SWEEPS if sweep != STARCODER}
+    # The paper places StarCoder's three-subset mean on the common 190M-token pool's epoch grid.
+    code = epoch_matching(root).matched.mean()
+    proxies[STARCODER] = pd.DataFrame(
+        {
+            "share": code.index,
+            "bpb": code.to_numpy(),
+            "epochs": np.interp(code.index, proxies[FLAN]["share"], proxies[FLAN]["epochs"]),
+        }
+    )
+    intervals, curves = [], []
     for sweep in DOMAIN_SWEEPS:
-        for scale in (PROXY, TARGET):
-            rows, what = sweep_rows(sweeps, sweep, scale), f"{sweep.domain} {scale}"
-            sizes = {name: unique_value(rows, column, what) for name, column in SCALE_COLUMNS.items()}
-            scales.append({"domain": sweep.domain, "scale": scale, **sizes})
-        target_rows = sweep_rows(sweeps, sweep, TARGET)
-        per_share = unique_value(target_rows, "epochs_per_unit_weight", f"{sweep.domain} target")
-        proxy, target = matched_proxy(sweeps, sweep), sweep_curve(target_rows)
-        law = sweep_olmix_law(proxy)
-        shares = np.linspace(0.0, 1.0, FIT_POINTS)
-        series[PROXY].append(proxy.assign(domain=sweep.domain))
-        series[TARGET].append(target.assign(domain=sweep.domain))
-        series["fit_curves"].append(pd.DataFrame({"domain": sweep.domain, "share": shares, "bpb": law_bpb(law, shares)}))
-        domain, web = law.coefficients
-        fits.append(
-            {
-                "domain": sweep.domain,
-                "log_c": law.log_c,
-                "coefficient_domain": domain,
-                "coefficient_web": web,
-                "huber_loss": law.huber_loss,
-                "target_epochs_per_share": per_share,
-            }
-        )
-        share = lowest_share(law, 1.0)
-        minima.append({"domain": sweep.domain, "share": share, "bpb": float(law_bpb(law, np.array([share]))[0])})
-        for cap in EPOCH_CAPS:
-            share = lowest_share(law, min(cap / per_share, 1.0))
-            selections.append(
-                {
-                    "domain": sweep.domain,
-                    "cap": cap,
-                    "share": share,
-                    "epochs": share * per_share,
-                    "predicted_bpb": float(law_bpb(law, np.array([share]))[0]),
-                }
+        proxy = proxies[sweep]
+        low, best, high = near_minimum_epochs(proxy)
+        intervals.append({"domain": sweep.domain, "low": low, "best": best, "high": high})
+        curves.append(proxy.assign(domain=sweep.domain, scale=PROXY, excess_bpb=proxy["bpb"] - proxy["bpb"].min()))
+        if sweep in PAIRED_COLORS:
+            target = sweep_curve(sweep_rows(sweeps, sweep, TARGET))
+            curves.append(
+                target.assign(domain=sweep.domain, scale=TARGET, excess_bpb=target["bpb"] - target["bpb"].min())
             )
-    return {
-        **{name: pd.concat(frames, ignore_index=True) for name, frames in series.items()},
-        "fits": pd.DataFrame(fits),
-        "fit_minima": pd.DataFrame(minima),
-        "selections": pd.DataFrame(selections),
-        "scales": pd.DataFrame(scales),
-    }
-
-
-def scale_label(scales: pd.DataFrame, scale: str, name: str) -> str:
-    """``name`` with the model size and tokens of the runs at ``scale``, which every sweep must share."""
-    rows = scales[scales["scale"] == scale]
-    parameters, tokens = unique_value(rows, "parameters", name), unique_value(rows, "tokens", name)
-    return f"{name} ({parameters_label(parameters)} parameters, {tokens_label(tokens)} tokens)"
+    return {"curves": pd.concat(curves, ignore_index=True), "intervals": pd.DataFrame(intervals)}
 
 
 def draw_domain_repetition(root: Path) -> FigureData:
-    """Figure 12: each domain's proxy and target loss against its share, with Olmix's fit and its picks under caps."""
+    """Figure 15. Excess loss against epochs and the matched-proxy epoch ranges within 1% of minimum loss."""
     values = domain_repetition_values(root)
-    fits = values["fits"].set_index("domain")
-    figure, axes = panels(len(DOMAIN_SWEEPS), legend_height=0.9)
-    for axis, sweep in zip(axes, DOMAIN_SWEEPS, strict=True):
-        per_share = float(fits.loc[sweep.domain, "target_epochs_per_share"])
-        for cap in EPOCH_CAPS:
-            axis.axvline(cap / per_share, zorder=1, **CAP_STYLE)
-            axis.annotate(
-                f"cap {cap:g}",
-                xy=(cap / per_share, 1.0),
-                xycoords=axis.get_xaxis_transform(),
-                xytext=(2, -2),
-                textcoords="offset points",
-                ha="left",
-                va="top",
-                color=CAP_COLOR,
-                fontsize=6.5,
-            )
-        for name, style in CURVE_STYLES.items():
-            curve = values[name][values[name]["domain"] == sweep.domain]
-            axis.plot(curve["share"], curve["bpb"], zorder=3, **style)
-        fit = values["fit_curves"][values["fit_curves"]["domain"] == sweep.domain]
-        axis.plot(fit["share"], fit["bpb"], zorder=4, **FIT_STYLE)
-        minimum = values["fit_minima"][values["fit_minima"]["domain"] == sweep.domain]
-        axis.plot(minimum["share"], minimum["bpb"], clip_on=False, zorder=5, **MINIMUM_STYLE)
-        selected = values["selections"][values["selections"]["domain"] == sweep.domain]
-        axis.plot(selected["share"], selected["predicted_bpb"], zorder=6, **SELECTION_STYLE)
-        epochs = axis.secondary_xaxis(
-            "top", functions=(lambda share, scale=per_share: share * scale, lambda e, scale=per_share: e / scale)
-        )
-        epochs.set_xlabel("Target's epochs of the domain")
-        axis.set_xlim(-0.03, 1.03)
-        axis.set_xlabel("Domain's share of the mixture, p")
-        axis.set_ylabel("Loss (BPB)")
-        axis.set_title(sweep.title)
+    curves = values["curves"].set_index(["domain", "scale"]).sort_index()
+    intervals = values["intervals"].set_index("domain")
+    figure, (loss, strip) = panels(2, legend_width=1.0, legend_height=0.6)
+    for sweep, color in PAIRED_COLORS.items():
+        for scale, style in CURVE_STYLES.items():
+            curve = curves.loc[(sweep.domain, scale), :].sort_values("epochs")
+            loss.plot(curve["epochs"], curve["excess_bpb"], color=color, **style)
+            if scale == TARGET:
+                best = curve.iloc[curve["bpb"].argmin()]
+                loss.plot(best["epochs"], 0, "*", color=color, markersize=9)
+    loss.set(xlabel="Epochs of FLAN or FineMath", ylabel="Loss above lowest measured (BPB)")
+    for row, sweep in enumerate(DOMAIN_SWEEPS):
+        color = PAIRED_COLORS.get(sweep, NEUTRAL)
+        curve = curves.loc[(sweep.domain, PROXY), :]
+        interval = intervals.loc[sweep.domain]
+        strip.hlines(row, 0, curve["epochs"].max(), color="0.8", linewidth=0.8)
+        strip.plot(curve["epochs"], np.full(len(curve), row), "|", color="0.6")
+        strip.hlines(row, interval["low"], interval["high"], color=color, linewidth=4)
+        strip.plot(interval["best"], row, "*", color=color, markeredgecolor="white", markeredgewidth=0.5, markersize=9)
+    strip.set_yticks(range(len(DOMAIN_SWEEPS)), [sweep.title for sweep in DOMAIN_SWEEPS])
+    strip.invert_yaxis()
+    strip.set_xlabel("Epochs of the bucket")
+    strip.set_title("Matched proxy within 1% of minimum loss")
+    for axis in (loss, strip):
+        axis.set_xticks([0, 4, 8, 12, 16])
     handles = [
-        Line2D([], [], label=scale_label(values["scales"], PROXY, "matched proxy"), **CURVE_STYLES[PROXY]),
-        Line2D([], [], label=scale_label(values["scales"], TARGET, "target"), **CURVE_STYLES[TARGET]),
-        Line2D([], [], label="Olmix's law of the matched proxy", **FIT_STYLE),
-        Line2D([], [], label="its minimum", **MINIMUM_STYLE),
-        Line2D([], [], label="its selection under each cap", **SELECTION_STYLE),
-        Line2D([], [], label="epoch cap (excludes shares to its right)", **CAP_STYLE),
+        *(Line2D([], [], color=color, label=sweep.title) for sweep, color in PAIRED_COLORS.items()),
+        *(
+            Line2D([], [], color=NEUTRAL, label=label, **CURVE_STYLES[scale])
+            for scale, label in ((PROXY, "Matched proxy"), (TARGET, "Target"))
+        ),
+        Line2D([], [], color=NEUTRAL, marker="*", markersize=8, linestyle="none", label="Measured minimum"),
     ]
-    figure_legend(figure, handles, columns=2)
+    figure_legend(figure, handles, columns=3)
     return FigureData(figure, values)
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 13: the epochs of each bucket in the proposed mixtures
+# Figure 9: the epochs of each bucket in the proposed mixtures
 # ---------------------------------------------------------------------------------------------------------------
 
 
 class EpochColumn(NamedTuple):
-    """A column of Figure 13: the objective its mixture was proposed for, its printed name, the mixture, and the
+    """A column of Figure 9: the objective its mixture was proposed for, its printed name, the mixture, and the
     ``method`` and ``variant`` that ``validation_3e18`` records for the mixture's runs."""
 
     objective: str
@@ -334,7 +260,7 @@ OBJECTIVE_HEADER_RISE = 34.0  # points above the rows: each objective's title, o
 
 
 def epoch_text(epochs: float) -> str:
-    """Epochs as Figure 13 prints them: 0 for a bucket left out, <0.1 below a tenth, one decimal up to ten, and whole
+    """Epochs as Figure 9 prints them: 0 for a bucket left out, <0.1 below a tenth, one decimal up to ten, and whole
     numbers from ten."""
     if epochs == 0.0:
         return "0"
@@ -404,7 +330,7 @@ def mixture_epochs_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_mixture_epochs(root: Path) -> FigureData:
-    """Figure 13: each bucket's epochs in each proposed mixture, the rows grouped by source; colors and numbers show
+    """Figure 9: each bucket's epochs in each proposed mixture, the rows grouped by source; colors and numbers show
     the epochs."""
     values = mixture_epochs_values(root)
     epochs = values["epochs"]
@@ -450,7 +376,7 @@ def draw_mixture_epochs(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 15: cross-validated R^2 against signal-to-noise ratio
+# Figure 17: cross-validated R^2 against signal-to-noise ratio
 # ---------------------------------------------------------------------------------------------------------------
 
 R2_MODELS = (Method.MARINER, Method.OLMIX, Method.REGMIX)
@@ -495,7 +421,7 @@ def r2_points(root: Path) -> pd.DataFrame:
 
 
 def draw_r2_vs_snr(root: Path) -> FigureData:
-    """Figure 15: each surrogate's cross-validated R^2 against the task's SNR, with the noise ceiling 1 - 1/SNR^2."""
+    """Figure 17: each surrogate's cross-validated R^2 against the task's SNR, with the noise ceiling 1 - 1/SNR^2."""
     points = r2_points(root)
     columns = [f"{model.value}_r2" for model in R2_MODELS]
     figure, axes = panels(1, legend_width=1.6, legend_height=0.9)

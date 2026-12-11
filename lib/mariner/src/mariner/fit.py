@@ -148,11 +148,15 @@ def nonnegative_solve(matrix: np.ndarray, target: np.ndarray, gamma: float) -> t
     return intercept, coefficients
 
 
-def fit_head(matrix: np.ndarray, response: np.ndarray, gamma: float, spec: FloorSpec) -> Head:
-    phi = floor_value(response, spec)
+def fit_head_at_floor(matrix: np.ndarray, response: np.ndarray, gamma: float, phi: float) -> Head:
+    """Fit the log-deficit head at a given floor, including a whole-swarm floor saved in the release."""
     target = np.log(np.maximum(response - phi, DEFICIT_FLOOR))
     intercept, coefficients = nonnegative_solve(matrix, target, gamma)
     return Head(float(intercept), np.asarray(coefficients, dtype=float), phi)
+
+
+def fit_head(matrix: np.ndarray, response: np.ndarray, gamma: float, spec: FloorSpec) -> Head:
+    return fit_head_at_floor(matrix, response, gamma, floor_value(response, spec))
 
 
 def cv_rmse(matrix: np.ndarray, response: np.ndarray, gamma: float, spec: FloorSpec, folds: Folds) -> float:

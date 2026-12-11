@@ -1,15 +1,15 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures that compare MARINER with its ablations and baselines (Appendix B.2): Figures 18
-(``fig:a-learning-ablations``), 19 (``fig:a-learning-baselines``) and 20 (``fig:a-comparator-paths``).
+"""Redraws of the paper's figures that compare MARINER with its ablations and baselines (Appendix B.2): Figures 22
+(``fig:a-learning-ablations``), 23 (``fig:a-learning-baselines``) and 24 (``fig:a-comparator-paths``).
 
-- Figures 18 and 19 follow MARINER and its three ablations (18), and MARINER and the six baselines (19), through the
-  swarm sizes of Figure 6, from the out-of-fold learning-curve studies of ``fits_learning_curves``: each model's
-  selection regret relative to a random pick (top row) and the Spearman correlation of its pooled out-of-fold
-  predictions (bottom row) on each objective, with 95% t-intervals over the ten subset and fold draws
-  (``surrogate.learning_curve_summary``).
-- Figure 20 follows the blends w(s) = (1 - s) w_MARINER + s w_baseline of MARINER's trained proposal with each of five
+- Figures 22 and 23 follow MARINER and its three ablations (22), and MARINER, the six baselines and Sedova et al.'s
+  law with separate parameters for each bucket (23), through the swarm sizes of Figure 7, from the out-of-fold
+  learning-curve studies of ``fits_learning_curves``: each model's selection regret relative to a random pick (top
+  row) and the Spearman correlation of its pooled out-of-fold predictions (bottom row) on each objective, with 95%
+  t-intervals over the ten subset and fold draws (``surrogate.learning_curve_summary``).
+- Figure 24 follows the blends w(s) = (1 - s) w_MARINER + s w_baseline of MARINER's trained proposal with each of five
   baselines' trained proposals: MARINER's and the baseline's own predictions along the blend
   (``fits_path_predictions``), the three trainer seeds of each proposal at s = 0 and 1, and the seed-0 run of the
   trained blend at s = 0.5 (``validation_3e18``).
@@ -49,9 +49,9 @@ from mariner.figures.layout import (
 from mariner.figures.surrogate import (
     RATIO_AXIS_MARGIN,
     RATIO_AXIS_TOP,
-    SWARM_SIZE_LABEL,
     draw_regret_panel,
     learning_curve_handles,
+    learning_curve_marker,
     learning_curve_summary,
     seed_runs,
     swarm_size_ticks,
@@ -59,7 +59,7 @@ from mariner.figures.surrogate import (
 from mariner.methods import METHOD_LABELS, Method
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figures 18 and 19: learning curves of the ablations and the baselines
+# Figures 22 and 23: learning curves of the ablations and the baselines
 # ---------------------------------------------------------------------------------------------------------------
 
 ABLATION_MODELS = (Method.MARINER, Method.MARINER_CONVEX, Method.MARINER_ADDITIVE, Method.MARINER_BUCKET_THRESHOLDS)
@@ -71,6 +71,7 @@ BASELINE_MODELS = (
     Method.QUADRATIC,
     Method.SPLINE,
     Method.KERNEL_RIDGE,
+    Method.SEDOVA,
 )
 
 
@@ -92,10 +93,16 @@ def draw_learning_pair(root: Path, models: Sequence[Method]) -> FigureData:
             spearman.fill_between(
                 rows["mixtures"], rows["spearman_low"], rows["spearman_high"], color=color, alpha=BAND_ALPHA, linewidth=0
             )
-            spearman.plot(rows["mixtures"], rows["spearman"], color=color, marker="o", markerfacecolor="white")
+            spearman.plot(
+                rows["mixtures"],
+                rows["spearman"],
+                color=color,
+                marker=learning_curve_marker(model),
+                markerfacecolor="white",
+            )
         swarm_size_ticks(spearman, summary)
         spearman.set_ylim(*data_limits(ranked[["spearman_low", "spearman_high"]].to_numpy()))
-        spearman.set_xlabel(SWARM_SIZE_LABEL)
+        spearman.set_xlabel("Distinct swarm mixtures (including anchor)")
     axes[f"regret {OBJECTIVES[0]}"].set_ylabel("Selection regret / random pick's")
     axes[f"spearman {OBJECTIVES[0]}"].set_ylabel("Out-of-fold Spearman correlation")
     figure_legend(figure, learning_curve_handles(summary, models), columns=3)
@@ -103,17 +110,17 @@ def draw_learning_pair(root: Path, models: Sequence[Method]) -> FigureData:
 
 
 def draw_learning_ablations(root: Path) -> FigureData:
-    """Figure 18: the learning curves of MARINER and its three ablations."""
+    """Figure 22: the learning curves of MARINER and its three ablations."""
     return draw_learning_pair(root, ABLATION_MODELS)
 
 
 def draw_learning_baselines(root: Path) -> FigureData:
-    """Figure 19: the learning curves of MARINER and the six baselines."""
+    """Figure 23: the learning curves of MARINER, the six baselines and Sedova et al.'s law."""
     return draw_learning_pair(root, BASELINE_MODELS)
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 20: predictions along blends of MARINER's proposal with each baseline's
+# Figure 24: predictions along blends of MARINER's proposal with each baseline's
 # ---------------------------------------------------------------------------------------------------------------
 
 PATHS_TABLE = "fits_path_predictions"
@@ -197,7 +204,7 @@ def path_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_comparator_paths(root: Path) -> FigureData:
-    """Figure 20: MARINER's and each baseline's own predictions along the blends of their proposals, with the measured
+    """Figure 24: MARINER's and each baseline's own predictions along the blends of their proposals, with the measured
     loss of both proposals and of the trained midpoint; each row shares its loss axis."""
     values = path_values(root)
     curves, endpoints, midpoints = values["curves"], values["endpoints"], values["midpoints"]

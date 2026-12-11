@@ -4,7 +4,7 @@
 """The plain layout that every figure redraw shares.
 
 A redraw builds its figure from panels of one shared size, in a row (``panels``) or in a grid whose panels may span
-several cells (``mosaic``); the heatmaps of Figures 13 and 23 and the bucket rows of Figure 24 instead size the figure
+several cells (``mosaic``); the heatmaps of Figures 9 and 27 and the bucket rows of Figure 28 instead size the figure
 to their rows. It names each quantity and its unit on the axes, and names every series in a legend that sits outside
 the data. A method has the same color in every figure. The PDFs carry no creation date and ignore local matplotlib
 settings, so redrawing them from one snapshot gives the same values, up to floating-point rounding, and the same
@@ -75,6 +75,7 @@ METHOD_COLORS = {
     Method.MARINER_CONVEX: "#3F3F9F",
     Method.MARINER_ADDITIVE: "#9A9A1E",
     Method.MARINER_BUCKET_THRESHOLDS: "#B83D8F",
+    Method.SEDOVA: "#17BECF",
 }
 OBJECTIVE_TITLES: dict[str, str] = {  # a panel's title per objective
     ObjectiveName.UNCHEATABLE: "Uncheatable",

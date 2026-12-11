@@ -1,35 +1,32 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures on held-out runs: Figures 14, 16 and 17.
+"""Redraws of the paper's figures on held-out runs: Figures 16, 18 and 19.
 
-- ``fig:r3`` (Figure 14): the main swarm's 280 designs, each trained at the three proxy settings, compared between
+- ``fig:r3`` (Figure 16): the main swarm's 280 designs, each trained at the three proxy settings, compared between
   pairs of settings by Uncheatable BPB (top row, with the least-squares line) and by rank (bottom row, with equal
   ranks). Beside them are the Uncheatable proposals of MARINER, Olmix and both RegMix variants, learned from the Qwen3
   360M/1.6B swarm and trained at every setting, and the proportional and UniMax-8 baselines among the designs. A
   proposal's BPB at Qwen3 360M/1.6B is the mean of its runs there in ``heldout``, and at each Llama setting its run in
   ``heldout``'s ``scale_transfer`` cohort. Its rank is the position it would take among the 280 designs.
-- ``fig:analysis-floor`` (Figure 16): MARINER's (top) and Olmix's (bottom) predictions against the measured loss of
+- ``fig:analysis-floor`` (Figure 18): MARINER's (top) and Olmix's (bottom) predictions against the measured loss of
   the 30 held-out mixtures that measure lowest on each objective and on three components, Arithmetic, arXiv physics
   and SciQ. Each panel gives the Spearman correlation, and a band marks one proportional-repeat standard deviation
   around equality.
-- ``fig:analysis-extrapolation`` (Figure 17): MARINER's residual, measured minus predicted loss, on arXiv physics and
+- ``fig:analysis-extrapolation`` (Figure 19): MARINER's residual, measured minus predicted loss, on arXiv physics and
   SciQ at each held-out mixture, against the mixture's total variation to the nearest of the main swarm's 280 fit
   runs.
 
-Figures 16 and 17 read each objective's frontier bank (``frontier_bank``): the held-out runs that
-``fits_heldout_predictions`` predicts, grouped by exposure, without the two sources of designed interventions that
-the paper's analysis of the best held-out mixtures leaves out. That leaves 170 Uncheatable and 157 OlmoBaseEval Easy
-exposures. MARINER's predictions are the released per-task predictions, Olmix's the released per-task laws at each
-exposure's mixture, and an objective's prediction weights its tasks by their ``aggregate_weight``. Figure 16's titles
-print ``fits_reliability``'s signal-to-noise ratios, and its bands are the repeat standard deviations there, both over
-the main swarm's ten proportional repeats.
+Figure 18 uses the frozen bank and aggregate predictions of Figure 6. The component columns select their own
+30 lowest measurements and show the other mixtures below the best swarm run on their parent objective in grey.
+Figure 19 uses the earlier, restricted frontier bank (``frontier_bank``).
 
-Figure 14's row of the dataset's index also names ``fits``, which the redraw does not read.
+Figure 16's row of the dataset's index also names ``fits``, which the redraw does not read.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -65,15 +62,16 @@ from mariner.data import (
     mixture_weights,
     objective_from_tasks,
     read_table,
-    release_partition,
     release_runs,
+    release_swarm,
     release_tasks,
-    released_olmix_laws,
+    released_task_parameters,
     released_task_predictions,
     reliability_rows,
     require_columns,
 )
 from mariner.design import UNIMAX
+from mariner.figures.fit_quality import CONTEXT_COLOR, HELDOUT, MEASURED, OUT_OF_FOLD, equality_band, prediction_sets
 from mariner.figures.layout import (
     BAND_ALPHA,
     METHOD_COLORS,
@@ -86,14 +84,16 @@ from mariner.figures.layout import (
     panels,
 )
 from mariner.figures.surrogate import PROPOSAL_MIXTURES
+from mariner.fit import fit_head_at_floor
 from mariner.methods import METHOD_LABELS, Method
-from mariner.model import HeldoutBank, Objective
+from mariner.model import HeldoutBank, Objective, Shape, Swarm, design_matrix
+from mariner.olmix import fit_log_linear
 
 PROPOSAL_METHOD = "proposal_method"  # heldout's column naming the design or launch a run comes from
 EDGE = "#222222"  # the outline of a marker drawn over others
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 14: transfer of the swarm's designs and the proposals across proxy settings
+# Figure 16: transfer of the swarm's designs and the proposals across proxy settings
 # ---------------------------------------------------------------------------------------------------------------
 
 TRANSFER_OBJECTIVE = ObjectiveName.UNCHEATABLE
@@ -109,7 +109,7 @@ TRANSFER_PAIRS = (
     ("qwen3_360m_1p6b", "llama_200m_6b"),
 )
 SCALE_TRANSFER = "scale_transfer"  # heldout's cohort of the proposals trained at the Llama settings
-# The Uncheatable proposals learned from the main swarm that Figure 14 trains at every setting, by mixture id.
+# The Uncheatable proposals learned from the main swarm that Figure 16 trains at every setting, by mixture id.
 TRANSFER_PROPOSALS = {
     Method.MARINER: TRAINED_MARINER[TRANSFER_OBJECTIVE],
     Method.OLMIX: TRAINED_OLMIX[TRANSFER_OBJECTIVE].mixture_id,
@@ -170,7 +170,7 @@ def transfer_values(root: Path) -> dict[str, pd.DataFrame]:
     require_columns(heldout, [MIXTURE_ID, "swarm", "cohort", f"{OUTCOME_PREFIX}{TRANSFER_OBJECTIVE}"], HELDOUT_TABLE)
     transferred = set(heldout.loc[heldout["cohort"] == SCALE_TRANSFER, MIXTURE_ID])
     if transferred != set(TRANSFER_PROPOSALS.values()):
-        raise ValueError(f"the {SCALE_TRANSFER} cohort trains {sorted(transferred)}, not Figure 14's proposals")
+        raise ValueError(f"the {SCALE_TRANSFER} cohort trains {sorted(transferred)}, not Figure 16's proposals")
     proposals = []
     for method, mixture in TRANSFER_PROPOSALS.items():
         for setting in SETTING_LABELS:
@@ -209,7 +209,7 @@ def transfer_marker(method: Method) -> dict[str, Any]:
 
 
 def draw_scale_transfer(root: Path) -> FigureData:
-    """Figure 14: the designs' Uncheatable BPB and ranks between pairs of settings, with the proposals and baselines."""
+    """Figure 16: the designs' Uncheatable BPB and ranks between pairs of settings, with the proposals and baselines."""
     values = transfer_values(root)
     designs = values["designs"].pivot(index=RUN_LABEL, columns="setting", values=["bpb", "rank"])
     proposals = values["proposals"].set_index(["method", "setting"])
@@ -285,7 +285,7 @@ def draw_scale_transfer(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figures 16 and 17: the best held-out mixtures
+# The earlier frontier bank used by Figure 19
 # ---------------------------------------------------------------------------------------------------------------
 
 # Sources of designed interventions rather than proposed mixtures: the conditional epoch dose-response design and an
@@ -320,12 +320,12 @@ def frontier_bank(root: Path, objective: str, buckets: Sequence[str], outcomes: 
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 16: predictions against the measured loss of the 30 best held-out mixtures
+# Figure 18: predictions against the measured loss of the 30 best held-out mixtures
 # ---------------------------------------------------------------------------------------------------------------
 
 
 class FrontierColumn(NamedTuple):
-    """A column of Figure 16: an objective, or one of its tasks."""
+    """A column of Figure 18: an objective, or one of its tasks."""
 
     title: str
     objective: str
@@ -356,67 +356,97 @@ def reliability_row(reliability: pd.DataFrame, column: FrontierColumn) -> pd.Ser
     return rows.iloc[0]
 
 
+# The frozen registry scored these runs on the Uncheatable aggregate only. The public heldout table also
+# supplies their seven component measurements, recovered later from the final evaluations (MANIFEST.json).
+BACKFILLED_UNCHEATABLE_RUNS = (
+    "onephase_dsp_table9_macro_cap04-981094",
+    "onephase_dsp_uncheatable_cap06-3b6be6",
+    "onephase_dsp_uncheatable_cap08-3f2eac",
+    "onephase_dsp_uncheatable_cap10-94f0c7",
+)
+BENCHMARK_TARGET: dict[str, str] = {ObjectiveName.UNCHEATABLE: "uncheatable", ObjectiveName.OBE_EASY: "table9"}
+BENCHMARK_HUBER_DELTA = 0.02
+
+
+def component_predictions(
+    task: str, objective: Objective, swarm: Swarm, bank: HeldoutBank, parameters: pd.Series
+) -> pd.DataFrame:
+    """Reconstruct the component of each Figure 6 whole-swarm fit at the frozen held-out exposures."""
+    y = swarm.outcomes[task].to_numpy(float)
+    shape = Shape(parameters["rho"], parameters["kappa"], parameters["tau"])
+    head = fit_head_at_floor(design_matrix(swarm.exposures, shape), y, parameters["gamma"], parameters["phi"])
+    exposures = bank.weights * swarm.epochs_per_unit_weight / bank.pool_fractions
+
+    # The benchmark seeds each multistart Olmix fit by panel, target, component position, repeat and fold.
+    # Its whole-swarm fit uses repeat 0 and fold 0, with training rows gathered in C order.
+    target = BENCHMARK_TARGET[objective.name]
+    identity = f"delphi_3e18_39bucket|{target}|{objective.tasks.index(task)}|0|0"
+    seed = int(hashlib.sha256(identity.encode()).hexdigest()[:8], 16)
+    law = fit_log_linear(np.ascontiguousarray(swarm.weights), y, delta=BENCHMARK_HUBER_DELTA, seed=seed)
+    return pd.DataFrame(
+        {
+            MEASURED: bank.measured[task].to_numpy(),
+            Method.MARINER: head.predict(design_matrix(exposures, shape)),
+            Method.OLMIX: law.predict(bank.weights),
+        },
+        index=pd.Index(bank.exposure_ids, name=EXPOSURE_ID),
+    )
+
+
 def frontier_values(root: Path) -> dict[str, pd.DataFrame]:
-    """Each column's 30 best held-out exposures with both models' predictions, its SNR and repeat SD from
-    ``fits_reliability``, and the Spearman correlation of each panel."""
+    """The 30 lowest measured exposures and below-swarm context for each objective and component."""
+    predictions = prediction_sets(root, FRONTIER_MODELS)
     tasks = release_tasks(root)
-    buckets = release_partition(root).bucket_ids
     reliability = read_table(root, RELIABILITY_TABLE)
-    frontiers, objectives, olmix_tasks = {}, {}, {}
-    for name in dict.fromkeys(column.objective for column in FRONTIER_COLUMNS):
-        objectives[name] = objective_from_tasks(tasks, name)
-        frontiers[name] = frontier_bank(root, name, buckets, objectives[name])
-        bank = frontiers[name].bank
-        olmix_tasks[name] = pd.DataFrame(
-            np.column_stack([law.predict(bank.weights) for law in released_olmix_laws(root, name)]),
-            index=list(bank.exposure_ids),
-            columns=list(objectives[name].tasks),
-        )
+    heldout = read_table(root, HELDOUT_TABLE)
+    frozen = heldout[(heldout["swarm"] == MAIN_SWARM) & (heldout["cohort"] == "frozen")].copy()
+    frozen.loc[frozen[OBSERVATION_ID].isin(BACKFILLED_UNCHEATABLE_RUNS), "bpb__uncheatable/arxiv_physics"] = np.nan
     points, columns, correlations = [], [], []
-    for column in FRONTIER_COLUMNS:
-        frontier, objective, olmix = (
-            frontiers[column.objective],
-            objectives[column.objective],
-            olmix_tasks[column.objective],
-        )
-        exposures = list(frontier.bank.exposure_ids)
-        if column.task_id is None:
-            measured = pd.Series(frontier.bank.measured_objective, index=exposures)
-            predicted = {
-                Method.MARINER: frontier.mariner[list(objective.tasks)] @ objective.weights,
-                Method.OLMIX: olmix @ objective.weights,
-            }
-        else:
-            measured = frontier.bank.measured[column.task_id].set_axis(exposures)
-            predicted = {Method.MARINER: frontier.mariner[column.task_id], Method.OLMIX: olmix[column.task_id]}
-        measured = measured.dropna()
-        best = measured.iloc[np.argsort(measured.to_numpy(), kind="stable")[:FRONTIER_BEST]]
-        row = reliability_row(reliability, column)
-        columns.append(
-            {
-                "column": column.title,
-                "objective": str(column.objective),
-                TASK_ID: column.task_id,
-                "snr": float(row["snr"]),
-                "repeat_sd": float(row["repeat_sd"]),
-                "exposures": len(measured),
-            }
-        )
-        for model, values in predicted.items():
-            chosen = values.loc[best.index]
-            points.append(
-                pd.DataFrame(
+    for name in OBJECTIVE_TITLES:
+        aggregate = predictions[name, HELDOUT]
+        below = aggregate.index[aggregate[MEASURED] < predictions[name, OUT_OF_FOLD][MEASURED].min()]
+        objective = objective_from_tasks(tasks, name)
+        swarm = release_swarm(root, MAIN_SWARM, name)
+        bank = heldout_bank(frozen[frozen[EXPOSURE_ID].isin(aggregate.index)], swarm.buckets, objective)
+        parameters = released_task_parameters(root, MAIN_SWARM, name)
+        for column in (entry for entry in FRONTIER_COLUMNS if entry.objective == name):
+            frame = aggregate
+            if column.task_id is not None:
+                frame = component_predictions(column.task_id, objective, swarm, bank, parameters.loc[column.task_id])
+            measured = frame.dropna(subset=[MEASURED])
+            best = measured.nsmallest(FRONTIER_BEST, MEASURED)
+            shown = measured.loc[measured.index.isin(best.index) | measured.index.isin(below)]
+            reliability_stats = reliability_row(reliability, column)
+            columns.append(
+                {
+                    "column": column.title,
+                    "objective": name,
+                    TASK_ID: column.task_id,
+                    "snr": reliability_stats["snr"],
+                    "repeat_sd": reliability_stats["repeat_sd"],
+                    "exposures": len(measured),
+                }
+            )
+            for model in FRONTIER_MODELS:
+                points.append(
+                    pd.DataFrame(
+                        {
+                            "column": column.title,
+                            "model": model,
+                            EXPOSURE_ID: shown.index,
+                            "measured": shown[MEASURED].to_numpy(),
+                            "predicted": shown[model].to_numpy(),
+                            "best": shown.index.isin(best.index),
+                        }
+                    )
+                )
+                correlations.append(
                     {
                         "column": column.title,
-                        "model": model.value,
-                        EXPOSURE_ID: best.index,
-                        "measured": best.to_numpy(),
-                        "predicted": chosen.to_numpy(),
+                        "model": model,
+                        "spearman": stats.spearmanr(best[MEASURED], best[model]).statistic,
                     }
                 )
-            )
-            correlation = float(stats.spearmanr(best.to_numpy(), chosen.to_numpy()).statistic)
-            correlations.append({"column": column.title, "model": model.value, "spearman": correlation})
     return {
         "points": pd.concat(points, ignore_index=True),
         "columns": pd.DataFrame(columns),
@@ -425,7 +455,7 @@ def frontier_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_frontier(root: Path) -> FigureData:
-    """Figure 16: each model's predictions against the measured loss of each column's 30 best held-out mixtures."""
+    """Figure 18: each model's predictions against the measured loss of each column's 30 best held-out mixtures."""
     values = frontier_values(root)
     points = values["points"]
     columns = values["columns"].set_index("column")
@@ -440,9 +470,10 @@ def draw_frontier(root: Path) -> FigureData:
         for row, model in enumerate(FRONTIER_MODELS):
             axis = axes[f"{model.value} {title}"]
             shown = drawn[drawn["model"] == model.value]
-            sd = column["repeat_sd"]
-            axis.fill_between(span, span - sd, span + sd, color=NEUTRAL, alpha=BAND_ALPHA, linewidth=0)
-            axis.plot(span, span, color=NEUTRAL, linewidth=0.8)
+            equality_band(axis, span, column["repeat_sd"])
+            context = shown[~shown["best"]]
+            axis.scatter(context["measured"], context["predicted"], color=CONTEXT_COLOR, s=10, linewidths=0)
+            shown = shown[shown["best"]]
             axis.plot(
                 shown["measured"],
                 shown["predicted"],
@@ -480,13 +511,21 @@ def draw_frontier(root: Path) -> FigureData:
         ),
         Line2D([], [], color=NEUTRAL, linewidth=0.8, label="prediction equals measurement"),
         Patch(color=NEUTRAL, alpha=BAND_ALPHA, linewidth=0, label="one proportional-repeat SD around equality"),
+        Line2D(
+            [],
+            [],
+            color=CONTEXT_COLOR,
+            marker="o",
+            linestyle="none",
+            label="other mixtures below the best swarm run on the objective",
+        ),
     ]
-    figure_legend(figure, handles, columns=4)
+    figure_legend(figure, handles, columns=5)
     return FigureData(figure, values)
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 17: MARINER's residuals against the distance from the swarm
+# Figure 19: MARINER's residuals against the distance from the swarm
 # ---------------------------------------------------------------------------------------------------------------
 
 
@@ -548,7 +587,7 @@ def residual_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_extrapolation_residuals(root: Path) -> FigureData:
-    """Figure 17: MARINER's residual on arXiv physics and SciQ against each mixture's distance from the swarm."""
+    """Figure 19: MARINER's residual on arXiv physics and SciQ against each mixture's distance from the swarm."""
     values = residual_values(root)
     residuals = values["residuals"]
     figure, axes = panels(1, legend_width=1.6, legend_height=0.9)

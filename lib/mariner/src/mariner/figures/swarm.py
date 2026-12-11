@@ -1,17 +1,17 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Redraws of the paper's figures on the main swarm's mixtures (Appendices C.2 and D.1): Figures 23
-(``fig:a-deletion``) and 24 (``fig:a-support``).
+"""Redraws of the paper's figures on the main swarm's mixtures (Appendices C.2 and D.1): Figures 27
+(``fig:a-deletion``) and 28 (``fig:a-support``).
 
-- ``fig:a-deletion`` (Figure 23): the swarm's 39 single-bucket removals, each the proportional mixture without one
+- ``fig:a-deletion`` (Figure 27): the swarm's 39 single-bucket removals, each the proportional mixture without one
   bucket, against its eleven proportional runs (the ten repeats and its own proportional run). For the OlmoBaseEval Easy
   mean and each of its 23 tasks, whose components are averaged within each run, the removal statistic is
   T = (y - mean) / (sd sqrt(1 + 1/n)) over the n proportional runs. A removal without effect gives T a t distribution
   with n - 1 degrees of freedom, and the two-sided p-values are corrected with Holm's method across each task's 39
   removals. The tasks, their groups and the mean's signal-to-noise ratio come from ``fits_reliability``, the
   components from ``tasks``, and the buckets' names, sources and pools from ``partition``.
-- ``fig:a-support`` (Figure 24): each bucket's materialized epochs in the swarm's 280 fit runs and in MARINER's
+- ``fig:a-support`` (Figure 28): each bucket's materialized epochs in the swarm's 280 fit runs and in MARINER's
   proposals for both objectives, beside proportional sampling's. The swarm's zero epochs (each bucket's removal run
   among them) and the proposals' zero weights sit in a shaded column, as in the paper's figure; positive epochs are on
   a log axis. A proposal outside the swarm's range of positive epochs for a bucket is drawn hollow.
@@ -90,7 +90,7 @@ def partition_table(root: Path) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 23: the single-bucket removals' effects on each OlmoBaseEval Easy task
+# Figure 27: the single-bucket removals' effects on each OlmoBaseEval Easy task
 # ---------------------------------------------------------------------------------------------------------------
 
 REMOVAL_OBJECTIVE = ObjectiveName.OBE_EASY
@@ -125,7 +125,7 @@ def removal_statistic(removals: np.ndarray, proportional: np.ndarray) -> np.ndar
 
 
 class RemovalTask(NamedTuple):
-    """A column of Figure 23: a task or the OlmoBaseEval Easy mean, its group (none for the mean), and its components,
+    """A column of Figure 27: a task or the OlmoBaseEval Easy mean, its group (none for the mean), and its components,
     whose losses it averages within each run."""
 
     name: str
@@ -256,7 +256,7 @@ def deletion_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_deletion_matrix(root: Path) -> FigureData:
-    """Figure 23: each removal's T for the OlmoBaseEval Easy mean and its 23 tasks, a Common Crawl topic's row split
+    """Figure 27: each removal's T for the OlmoBaseEval Easy mean and its 23 tasks, a Common Crawl topic's row split
     into its high- (left) and low-quality (right) buckets; numbers mark the removals that pass Holm's correction."""
     values = deletion_values(root)
     cells, rows, summary = values["cells"], values["rows"], values["summary"].iloc[0]
@@ -330,7 +330,7 @@ def draw_deletion_matrix(root: Path) -> FigureData:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Figure 24: the epochs the swarm sampled, against MARINER's proposals
+# Figure 28: the epochs the swarm sampled, against MARINER's proposals
 # ---------------------------------------------------------------------------------------------------------------
 
 PROPOSAL_COLUMNS = [MIXTURE_ID, "method", PROPOSAL_OBJECTIVE, "variant"]  # what mixture_epochs checks of a run
@@ -398,7 +398,7 @@ def support_values(root: Path) -> dict[str, pd.DataFrame]:
 
 
 def draw_swarm_support(root: Path) -> FigureData:
-    """Figure 24: each bucket's epochs in the swarm's runs (faint dots) and in MARINER's proposals. Zero epochs, the
+    """Figure 28: each bucket's epochs in the swarm's runs (faint dots) and in MARINER's proposals. Zero epochs, the
     swarm's and the proposals', sit in a shaded column; positive epochs are on a log axis. The buckets run by decreasing
     pool."""
     values = support_values(root)

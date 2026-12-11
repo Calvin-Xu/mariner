@@ -24,6 +24,7 @@ class Method(StrEnum):
     MARINER_CONVEX = "mariner_cvx"
     MARINER_ADDITIVE = "mariner_add"
     MARINER_BUCKET_THRESHOLDS = "mariner_pbt"
+    SEDOVA = "sedova"  # Sedova et al.'s mixing law with separate parameters for each bucket
 
 
 METHOD_LABELS = {
@@ -39,4 +40,5 @@ METHOD_LABELS = {
     Method.MARINER_CONVEX: "MARINER, fully convex objective",
     Method.MARINER_ADDITIVE: "MARINER, additive form",
     Method.MARINER_BUCKET_THRESHOLDS: "MARINER, per-bucket thresholds",
+    Method.SEDOVA: "Sedova et al. (per bucket)",
 }
