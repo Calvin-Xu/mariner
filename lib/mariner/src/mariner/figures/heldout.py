@@ -394,7 +394,8 @@ def component_predictions(
 
 
 def frontier_values(root: Path) -> dict[str, pd.DataFrame]:
-    """The 30 lowest measured exposures and below-swarm context for each objective and component."""
+    """The 30 lowest measured exposures and the other held-out mixtures below the best swarm run, for each objective
+    and component."""
     predictions = prediction_sets(root, FRONTIER_MODELS)
     tasks = release_tasks(root)
     reliability = read_table(root, RELIABILITY_TABLE)

@@ -9,7 +9,7 @@
 - ``fig:mariner-terms`` (Figure 5): ``mariner.model``'s benefit and harm at the parameter values the paper's panels
   print, and one bucket's predicted loss.
 - ``fig:r6`` (Figure 7): each surrogate's selection regret relative to a random pick against swarm size, from the
-  out-of-fold learning-curve study in ``fits_learning_curves``.
+  cross-validated learning-curve study in ``fits_learning_curves``.
 - ``fig:proposal-predictions`` (Figure 8): each model's trained proposal, its measured loss over three trainer seeds,
   and all four models' predictions for it, from ``fits_proposal_predictions``.
 """
@@ -322,7 +322,7 @@ SWARM_SIZE_LABEL = "Distinct mixtures in the swarm (including the anchor)"
 
 
 def learning_curve_summary(root: Path, models: Sequence[Method]) -> pd.DataFrame:
-    """Each model's selection regret relative to a random pick and its out-of-fold Spearman correlation, by objective
+    """Each model's selection regret relative to a random pick and its cross-validated Spearman correlation, by objective
     and swarm size.
 
     Both are means over the subset and fold draws with a 95% t-interval: the folds' mean regret over a random pick's,

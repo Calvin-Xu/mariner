@@ -45,7 +45,14 @@ MODEL_IDS = {
     Method.REGMIX: "lightgbm_regmix",
 }
 IN_SAMPLE, OUT_OF_FOLD, HELDOUT, BELOW_SWARM = "in_sample", "oof", "heldout", "below_swarm"
-SET_TITLES = {IN_SAMPLE: "In-sample", OUT_OF_FOLD: "Out of fold", HELDOUT: "Held-out set", BELOW_SWARM: "Below swarm"}
+SET_TITLES = {
+    IN_SAMPLE: "In-sample",
+    OUT_OF_FOLD: "Cross-validated",
+    HELDOUT: "Held-out set",
+    BELOW_SWARM: "Best held-out",
+}
+# Figure 6 titles its cross-validated column by the runs it scores, as the paper does.
+FIT_QUALITY_TITLES = {**SET_TITLES, OUT_OF_FOLD: "Swarm (CV)"}
 MEASURED = "measured_bpb"
 ZOOM_TINT, ZOOM_EDGE, CONTEXT_COLOR = "#EAF0F8", "#7486A2", "#ADB2BA"
 
@@ -102,8 +109,9 @@ def draw_zoom_context(axis: Axes, others: pd.DataFrame, model: Method, best: flo
     axis.axvline(best, color=ZOOM_EDGE, linestyle=":", linewidth=1)
 
 
-def draw_prediction_grid(root: Path, sets: tuple[str, ...]) -> FigureData:
-    """One row per model, with the same axis ranges across models and the zoom scored on below-swarm mixtures."""
+def draw_prediction_grid(root: Path, sets: tuple[str, ...], titles: dict[str, str]) -> FigureData:
+    """One row per model, with the same axis ranges across models and the zoom scored on the best held-out mixtures,
+    those below the best swarm run."""
     models = tuple(MODEL_IDS)
     frames = prediction_sets(root, models)
     runs = release_runs(root, MAIN_SWARM)
@@ -157,7 +165,7 @@ def draw_prediction_grid(root: Path, sets: tuple[str, ...]) -> FigureData:
                 )
                 title = f"RMSE {rmse:.4f} · Spearman \N{GREEK SMALL LETTER RHO} {rho:.2f}"
                 if model == models[0]:
-                    title = f"{OBJECTIVE_TITLES[obj]} · {SET_TITLES[sample]}\n{title}"
+                    title = f"{OBJECTIVE_TITLES[obj]} · {titles[sample]}\n{title}"
                 axis.set_title(title)
                 axis.set(xlim=limits, ylim=limits, aspect="equal")
                 axis.xaxis.set_major_locator(MaxNLocator(4))
@@ -174,7 +182,7 @@ def draw_prediction_grid(root: Path, sets: tuple[str, ...]) -> FigureData:
         handles.extend(
             [
                 Line2D([], [], color=ZOOM_EDGE, linestyle=":", label="best measured swarm run"),
-                Patch(facecolor=ZOOM_TINT, edgecolor=ZOOM_EDGE, label="below-swarm zoom"),
+                Patch(facecolor=ZOOM_TINT, edgecolor=ZOOM_EDGE, label="best held-out zoom"),
                 Line2D(
                     [], [], color=CONTEXT_COLOR, marker="o", linestyle="none", label="other held-out mixtures in zoom"
                 ),
@@ -192,10 +200,10 @@ def draw_prediction_grid(root: Path, sets: tuple[str, ...]) -> FigureData:
 
 
 def draw_fit_quality(root: Path) -> FigureData:
-    """Figure 6. Out-of-fold, held-out and below-swarm predictions on both objectives."""
-    return draw_prediction_grid(root, (OUT_OF_FOLD, HELDOUT, BELOW_SWARM))
+    """Figure 6. Cross-validated, held-out and best held-out predictions on both objectives."""
+    return draw_prediction_grid(root, (OUT_OF_FOLD, HELDOUT, BELOW_SWARM), FIT_QUALITY_TITLES)
 
 
 def draw_fit_insample(root: Path) -> FigureData:
-    """Figure 21. Whole-swarm fits beside the out-of-fold predictions on the same runs."""
-    return draw_prediction_grid(root, (IN_SAMPLE, OUT_OF_FOLD))
+    """Figure 21. Whole-swarm fits beside the cross-validated predictions on the same runs."""
+    return draw_prediction_grid(root, (IN_SAMPLE, OUT_OF_FOLD), SET_TITLES)

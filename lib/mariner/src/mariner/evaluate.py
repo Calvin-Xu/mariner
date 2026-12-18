@@ -99,7 +99,7 @@ def cross_validate(
     repeats: int = 1,
     log: Callable[[str], None] | None = None,
 ) -> pd.DataFrame:
-    """Out-of-fold predictions of ``objective`` on the paper's outer folds (``outer_splits``).
+    """Cross-validated predictions of ``objective`` on the paper's outer folds (``outer_splits``).
 
     Each split refits every task on its training runs, with its own inner folds and the fixed ``anchors``, and
     predicts its test runs. The table has one row per tested run and repeat: ``repeat``, ``fold``,

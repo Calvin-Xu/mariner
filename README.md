@@ -1,19 +1,19 @@
 # MARINER
 
-[![arXiv](https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b.svg)](https://arxiv.org/abs/XXXX.XXXXX)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.28402-b31b1b.svg)](https://arxiv.org/abs/2612.28402)
 
 <!--marin-intro-start-->
 
-This repository contains the code for **[MARINER](https://arxiv.org/abs/XXXX.XXXXX)**, a parametric surrogate for data mixing that models each data bucket's saturating benefit and growing repetition harm as functions of its epochs. MARINER is fitted to the losses of a swarm of small proxy runs and proposes a mixture for a larger target run. The repository is a fork of [Marin](https://github.com/marin-community/marin) whose only addition is the `lib/mariner` package, which needs numpy, scipy, pandas, scikit-learn and pyarrow, and no accelerator libraries. Redrawing the paper's figures also needs matplotlib and LightGBM.
+This repository contains the code for **[MARINER](https://arxiv.org/abs/2612.28402)**, a parametric surrogate for data mixing that models each data bucket's saturating benefit and growing repetition harm as functions of its epochs. MARINER is fitted to the losses of a swarm of small proxy runs and proposes a mixture for a larger target run. The repository is a fork of [Marin](https://github.com/marin-community/marin) whose only addition is the `lib/mariner` package, which needs numpy, scipy, pandas, scikit-learn and pyarrow, and no accelerator libraries. Redrawing the paper's figures also needs matplotlib and LightGBM.
 <!--marin-intro-end-->
 
 ![Figure 1 of the paper: proxy experiments reproduce the target's repetition, MARINER models each data bucket's saturating benefit and growing repetition harm, and its mixtures lower loss across compute scales and raise downstream accuracy.](lib/mariner/paper_figures/figure1.png)
 
-On three 39-bucket swarms, MARINER predicts mixture performance more accurately than Olmix's log-linear regression and RegMix's boosted trees. Its proposed mixtures measure within 0.005 BPB of its predictions and outperform those of more flexible baselines, without the hand-tuned epoch caps or KL penalties commonly used to regularize mixtures. At $10^{21}$ FLOPs with epochs preserved, we estimate from fitted scaling curves that MARINER's mixtures require 69–83% less final-training compute than proportional mixing to reach the same loss, and 26–38% less than Olmix (the paper's Figure 10). They also raise mean downstream accuracy at that scale from proportional mixing's 30.1% to 36.4% (Table 2).
+On three 39-bucket swarms, MARINER predicts mixture performance more accurately than Olmix's log-linear regression and RegMix's boosted trees. Its proposed mixtures measure within 0.005 BPB of its predictions and outperform those of more flexible baselines, without the hand-tuned epoch caps or KL penalties commonly used to regularize mixtures. At $10^{21}$ FLOPs, we estimate from fitted scaling curves that proportional mixing needs 3.2 and 5.9 times the training compute to match MARINER's loss on Uncheatable Eval and OlmoBaseEval Easy, and tuned Olmix 1.6 and 1.3 times (the paper's Figure 10). At that compute, MARINER also raises mean downstream accuracy to 36.4%, from 30.1% with proportional mixing and 35.1% with tuned Olmix (Table 2).
 
 The runs and fits behind the paper are in the [mariner-data](https://huggingface.co/datasets/Calvin-Xu/mariner-data) dataset. The final checkpoints of the three swarms' runs are in the model repositories [mariner-swarm-qwen3-360m-1p6b](https://huggingface.co/Calvin-Xu/mariner-swarm-qwen3-360m-1p6b), [mariner-swarm-llama-160m-1p2b](https://huggingface.co/Calvin-Xu/mariner-swarm-llama-160m-1p2b), and [mariner-swarm-llama-200m-6b](https://huggingface.co/Calvin-Xu/mariner-swarm-llama-200m-6b), one folder per run, named by the run's `run_label` in the dataset.
 
-For more details, see our paper: [*MARINER: Measuring and Modeling Repetition Harm for Multi-Epoch Data Mixing*](https://arxiv.org/abs/XXXX.XXXXX)
+For more details, see our paper: [*MARINER: Measuring and Modeling Repetition Harm for Multi-Epoch Data Mixing*](https://arxiv.org/abs/2612.28402)
 
 <!--marin-first-steps-start-->
 ## Installation
@@ -71,7 +71,7 @@ Figures 6 and 21 draw one sample standard deviation of the ten proportional repe
 | 3 | Optimal epochs across matched-compute proxies | `fig:b5` | [`b5_matched_compute_scaling.pdf`](lib/mariner/paper_figures/b5_matched_compute_scaling.pdf) |
 | 4 | Interior optima of the StarCoder sweeps | `fig:b6` | [`b6_olmix_capacity_failure.pdf`](lib/mariner/paper_figures/b6_olmix_capacity_failure.pdf) |
 | 5 | MARINER's benefit and harm terms | `fig:mariner-terms` | [`m_mariner_terms.pdf`](lib/mariner/paper_figures/m_mariner_terms.pdf) |
-| 6 | Out-of-fold and held-out predictions, with a zoom on mixtures below the best swarm run | `fig:fit-quality` | [`r_fit_quality.pdf`](lib/mariner/paper_figures/r_fit_quality.pdf) |
+| 6 | Cross-validated and held-out predictions, with a zoom on the best held-out mixtures | `fig:fit-quality` | [`r_fit_quality.pdf`](lib/mariner/paper_figures/r_fit_quality.pdf) |
 | 7 | Selection regret against swarm size | `fig:r6` | [`r6_learning_curve_per_fold_ratio.pdf`](lib/mariner/paper_figures/r6_learning_curve_per_fold_ratio.pdf) |
 | 8 | Predicted and measured loss of each proposal | `fig:proposal-predictions` | [`r_proposal_predictions.pdf`](lib/mariner/paper_figures/r_proposal_predictions.pdf) |
 | 9 | Each bucket's epochs in the proposed mixtures | `fig:mixture-epochs` | [`r_mixture_epochs.pdf`](lib/mariner/paper_figures/r_mixture_epochs.pdf) |
@@ -86,7 +86,7 @@ Figures 6 and 21 draw one sample standard deviation of the ten proportional repe
 | 18 | MARINER and Olmix predictions on the 30 best frozen mixtures per objective or task, with below-swarm context | `fig:analysis-floor` | [`r_analysis_frontier.pdf`](lib/mariner/paper_figures/r_analysis_frontier.pdf) |
 | 19 | Prediction residuals against distance from the swarm | `fig:analysis-extrapolation` | [`r_extrapolation_residuals.pdf`](lib/mariner/paper_figures/r_extrapolation_residuals.pdf) |
 | 20 | Two-phase gains along matched-compute paths and across StarCoder repetition | `fig:curricula` | [`r_curricula.pdf`](lib/mariner/paper_figures/r_curricula.pdf) |
-| 21 | In-sample and out-of-fold predictions on the same swarm runs | `fig:a-fit-insample` | [`a_fit_quality_insample.pdf`](lib/mariner/paper_figures/a_fit_quality_insample.pdf) |
+| 21 | In-sample and cross-validated predictions on the same swarm runs | `fig:a-fit-insample` | [`a_fit_quality_insample.pdf`](lib/mariner/paper_figures/a_fit_quality_insample.pdf) |
 | 22 | Selection regret of MARINER's ablations | `fig:a-learning-ablations` | [`a_learning_curve_ablations.pdf`](lib/mariner/paper_figures/a_learning_curve_ablations.pdf) |
 | 23 | Selection regret and rank correlation for MARINER, six baselines and Sedova et al.’s per-bucket law | `fig:a-learning-baselines` | [`a_learning_curve_baselines.pdf`](lib/mariner/paper_figures/a_learning_curve_baselines.pdf) |
 | 24 | Loss between MARINER's and each baseline's proposal | `fig:a-comparator-paths` | [`a_comparator_paths_full.pdf`](lib/mariner/paper_figures/a_comparator_paths_full.pdf) |
@@ -181,7 +181,7 @@ If you use this code in your research, please cite:
 @article{xu2026mariner,
   title={MARINER: Measuring and Modeling Repetition Harm for Multi-Epoch Data Mixing},
   author={Xu, Pinlin and Kotha, Suhas and Wen, Kaiyue and Held, William and Liang, Percy},
-  journal={arXiv preprint arXiv:XXXX.XXXXX},
+  journal={arXiv preprint arXiv:2612.28402},
   year={2026}
 }
 ```

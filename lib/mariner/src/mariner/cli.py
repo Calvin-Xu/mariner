@@ -582,13 +582,13 @@ def argument_parser() -> argparse.ArgumentParser:
     )
     command.set_defaults(run=run_optimize)
 
-    command = commands.add_parser("cross-validate", help="predict a swarm's runs out of fold on the paper's folds")
+    command = commands.add_parser("cross-validate", help="cross-validated predictions on the paper's folds")
     add_swarm_arguments(command)
     command.add_argument("--objective", required=True, metavar="NAME", help=OBJECTIVE_HELP)
     command.add_argument(
         "--repeats", type=int, default=1, metavar="N", help="repeats of the five outer folds (default 1)"
     )
-    command.add_argument("--out", type=Path, required=True, metavar="CSV", help="out-of-fold predictions to write")
+    command.add_argument("--out", type=Path, required=True, metavar="CSV", help="cross-validated predictions to write")
     command.set_defaults(run=run_cross_validate)
 
     command = commands.add_parser(

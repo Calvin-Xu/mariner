@@ -38,7 +38,7 @@ FOLD_LABELS = Path(__file__).parent / "data" / "qwen3_fold_labels.csv"
 PAPER_REPEATS = 5
 PERTURBED_RUN = 7
 
-# The released surrogate benchmark pools one repeat's out-of-fold predictions. Table 11 prints its Spearman
+# The released surrogate benchmark pools one repeat's cross-validated predictions. Table 11 prints its Spearman
 # correlations (sections/appendix.tex:329-342). Uncheatable takes about 65 s and OlmoBaseEval Easy about 8 minutes.
 BENCHMARK_MODEL = "weibull_softplus_unscaled@kappa_floor_link_flat15_nocap"
 BENCHMARK_OBJECTIVE = "uncheatable"
@@ -190,7 +190,7 @@ def test_cross_validate_reproduces_surrogate_benchmark_on_uncheatable(snapshot):
     objective = objective_from_tasks(release_tasks(snapshot), BENCHMARK_OBJECTIVE)
     anchors = release_anchors(snapshot, MAIN_SWARM, BENCHMARK_OBJECTIVE)
     table = cross_validate(swarm, objective, anchors, repeats=1)
-    # The pooled out-of-fold predictions of every run but the calibration row.
+    # The pooled cross-validated predictions of every run but the calibration row.
     metrics = selection_metrics(table[PREDICTED_COLUMN].to_numpy(), table[MEASURED_COLUMN].to_numpy())
     assert metrics.rows == len(swarm.runs) - 1
     benchmark = read_table(snapshot, "fits_surrogate_benchmark")

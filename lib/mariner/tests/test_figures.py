@@ -240,10 +240,10 @@ CONSTANT_FIT_MIXTURES = [21, 31, 41, 51, 61]
 # they rank mixtures with different accuracy." On the full swarm every ablation's regret interval overlaps MARINER's,
 # and these two ablations' Spearman intervals lie below MARINER's.
 WORSE_RANKING_ABLATIONS = (Method.MARINER_CONVEX, Method.MARINER_ADDITIVE)
-# sections/appendix.tex:265: the natural cubic spline "also needs more runs than MARINER to reach the same out-of-fold
-# rank correlation". The smallest swarm, in mixtures, at which each model's pooled Spearman reaches a level, 0.9 on
-# Uncheatable and 0.8 on OlmoBaseEval Easy; and the same line's "The natural cubic spline ranks the full Qwen3
-# 360M/1.6B swarm slightly better than MARINER under cross-validation".
+# sections/appendix.tex:267: the natural cubic spline "also needs more runs than MARINER to reach the same
+# cross-validated rank correlation". The smallest swarm, in mixtures, at which each model's pooled Spearman
+# reaches a level, 0.9 on Uncheatable and 0.8 on OlmoBaseEval Easy; and the same line's "The natural cubic spline
+# ranks the full Qwen3 360M/1.6B swarm slightly better than MARINER under cross-validation".
 SPEARMAN_LEVELS = {"uncheatable": 0.9, "obe_easy": 0.8}
 FIRST_MIXTURES_AT_LEVEL = {Method.MARINER: 101, Method.SPLINE: 161}
 # sections/appendix.tex:484: "MARINER's prediction is closer to the measured loss than the baseline's own at every
@@ -617,7 +617,7 @@ def check_olmix_capacity_failure(values: dict[str, pd.DataFrame]) -> None:
 
 
 # Table 10, sections/appendix.tex:288-301. (RMSE, Spearman) for the three plotted models, in the order
-# in-sample, out of fold, held out, below swarm.
+# in-sample, cross-validated, held-out set, best held-out.
 FIT_SCORES = {
     ("uncheatable", "mariner"): [(0.0048, 0.984), (0.0076, 0.960), (0.0136, 0.953), (0.0038, 0.931)],
     ("uncheatable", "olmix"): [(0.0080, 0.946), (0.0123, 0.899), (0.0204, 0.857), (0.0145, 0.589)],
@@ -661,7 +661,7 @@ def check_fit_quality(values: dict[str, pd.DataFrame]) -> None:
 
 def check_fit_insample(values: dict[str, pd.DataFrame]) -> None:
     """Figure 21, sections/appendix.tex:270, :275 and :280. Tuned RegMix has the lowest in-sample error
-    and the largest increase out of fold, comparing the same non-anchor runs."""
+    and the largest increase under cross-validation, comparing the same non-anchor runs."""
     check_fit_scores(values, ("in_sample", "oof"))
     scores = values["scores"]
     assert (scores["n"] == SWARM_FIT_RUNS - 1).all()

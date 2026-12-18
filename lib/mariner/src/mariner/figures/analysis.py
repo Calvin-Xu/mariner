@@ -391,7 +391,7 @@ CEILING_POINTS = 200
 
 
 def r2_points(root: Path) -> pd.DataFrame:
-    """Each plotted task's SNR and each surrogate's out-of-fold R^2, 1 - MSE / Var over the swarm; ``labeled`` marks
+    """Each plotted task's SNR and each surrogate's cross-validated R^2, 1 - MSE / Var over the swarm; ``labeled`` marks
     the tasks with a negative Olmix R^2, the rule of the paper's caption."""
     reliability = read_table(root, RELIABILITY_TABLE)
     errors = [f"{model.value}_mse" for model in R2_MODELS]

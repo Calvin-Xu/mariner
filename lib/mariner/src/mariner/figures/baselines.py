@@ -5,9 +5,9 @@
 (``fig:a-learning-ablations``), 23 (``fig:a-learning-baselines``) and 24 (``fig:a-comparator-paths``).
 
 - Figures 22 and 23 follow MARINER and its three ablations (22), and MARINER, the six baselines and Sedova et al.'s
-  law with separate parameters for each bucket (23), through the swarm sizes of Figure 7, from the out-of-fold
+  law with separate parameters for each bucket (23), through the swarm sizes of Figure 7, from the cross-validated
   learning-curve studies of ``fits_learning_curves``: each model's selection regret relative to a random pick (top
-  row) and the Spearman correlation of its pooled out-of-fold predictions (bottom row) on each objective, with 95%
+  row) and the Spearman correlation of its pooled cross-validated predictions (bottom row) on each objective, with 95%
   t-intervals over the ten subset and fold draws (``surrogate.learning_curve_summary``).
 - Figure 24 follows the blends w(s) = (1 - s) w_MARINER + s w_baseline of MARINER's trained proposal with each of five
   baselines' trained proposals: MARINER's and the baseline's own predictions along the blend
@@ -76,7 +76,7 @@ BASELINE_MODELS = (
 
 
 def draw_learning_pair(root: Path, models: Sequence[Method]) -> FigureData:
-    """Selection regret relative to a random pick (top) and the pooled out-of-fold Spearman correlation (bottom)
+    """Selection regret relative to a random pick (top) and the pooled cross-validated Spearman correlation (bottom)
     against swarm size, for ``models`` on each objective; a constant fit has no correlation."""
     summary = learning_curve_summary(root, models)
     layout = [[f"regret {objective}" for objective in OBJECTIVES], [f"spearman {objective}" for objective in OBJECTIVES]]
@@ -104,7 +104,7 @@ def draw_learning_pair(root: Path, models: Sequence[Method]) -> FigureData:
         spearman.set_ylim(*data_limits(ranked[["spearman_low", "spearman_high"]].to_numpy()))
         spearman.set_xlabel("Distinct swarm mixtures (including anchor)")
     axes[f"regret {OBJECTIVES[0]}"].set_ylabel("Selection regret / random pick's")
-    axes[f"spearman {OBJECTIVES[0]}"].set_ylabel("Out-of-fold Spearman correlation")
+    axes[f"spearman {OBJECTIVES[0]}"].set_ylabel("Cross-validated Spearman correlation")
     figure_legend(figure, learning_curve_handles(summary, models), columns=3)
     return FigureData(figure, {"learning_curves": summary})
 
